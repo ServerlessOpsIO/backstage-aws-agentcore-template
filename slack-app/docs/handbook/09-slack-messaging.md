@@ -292,7 +292,7 @@ rebuilt: it is `https://${{ values.slack_hostname }}/slack/events`.
 | --- | --- | --- |
 | Requests the address accepts | 5 a second, bursts of 10 | `MethodSettings` in `template.yaml` |
 | Front door timeout | 3 seconds, the same as Slack's patience | `Globals` in `template.yaml` |
-| One try at the agent | 100 seconds | `src/common/common/agentcore.py` |
+| One try at the agent | 100 seconds | `src/common/common/slack/agentcore.py` |
 | Tries at the agent | 2 | `src/handlers/AnswerSlackMessage/function.py` |
 | Messages answered at once | 5 | `ScalingConfig` in `template.yaml` |
 | A person's membership is remembered | 1 hour | `src/common/common/slack/api.py` |

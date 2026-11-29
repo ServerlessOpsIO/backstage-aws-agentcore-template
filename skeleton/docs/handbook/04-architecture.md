@@ -61,7 +61,7 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
 │   ├── summary.py    # The record as text for the model
 │   └── render.py     # The written document and the facilitator's notes
 {%- if values.enable_slack_app %}
-├── slack/, model/, util/, agentcore.py  # What the Slack functions use, packaged with each
+├── slack/, model/, util/  # What the Slack functions use, packaged with each
 {%- endif %}
 └── github/
     ├── public.py         # Reads GitHub with no credential

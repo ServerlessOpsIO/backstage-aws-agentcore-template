@@ -11,6 +11,7 @@ logged.
 """
 
 import datetime
+import importlib
 import json
 import logging
 import os
@@ -30,11 +31,10 @@ from strands.hooks import BeforeModelCallEvent
 from strands.models import BedrockModel
 from strands.tools.executors import SequentialToolExecutor
 
-import github
 import loader
 import prompt as prompts
-from session import record as rec
-from session.tools import CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools
+from common.session import record as rec
+from common.session.tools import CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools
 
 
 def _require_env(name):
@@ -51,6 +51,9 @@ MODEL_ID = _require_env("MODEL_ID")
 REASONING_EFFORT = os.environ.get("REASONING_EFFORT")
 MAX_PROMPT_CHARS = int(os.environ.get("MAX_PROMPT_CHARS", "4000"))
 MEMORY_ID = os.environ.get("MEMORY_ID")
+# The GitHub organisation the agent may work in, where the project has GitHub
+# access. Empty where it has none.
+GITHUB_ORG = os.environ.get("GITHUB_ORG") or ""
 DEFAULT_ACTOR_ID = "default"
 
 EMPTY_PROMPT_TEXT = "Please send a prompt."
@@ -62,6 +65,37 @@ ERROR_TEXT = "The agent could not produce a reply. Try again later."
 # and docstring become the tool's description, as with the Strands @tool
 # decorator. See docs/handbook/07-common-tasks.md.
 OWN_TOOLS = {}
+
+# Optional parts of the agent. Each is a module beside this one that is in the
+# project only when its option was chosen when the project was generated, so it
+# is used when it is there and not missed when it is not. A module has one
+# function, attach(turn, org, person_texts), which is given the request's Turn,
+# the GitHub organisation the deployment may work in, and a function returning
+# what people have written in the conversation. It returns an object with:
+#
+#   guide            a section added to how a session is led, or ""
+#   lines(record)    lines added to what the model is told of the session
+#   tools()          its tools, as {name: function}
+#   offered(record)  the names of those to offer for the record as it stands
+#   log()            fields for the request's log record: no text people wrote
+#   tool_calls       optionally, how many tool calls it counted itself
+#
+# It may also add to turn.after_finish (see common/session/tools.py).
+OPTIONAL_PARTS = ("repositories", "publishing")
+
+
+def _optional_parts():
+    found = []
+    for name in OPTIONAL_PARTS:
+        try:
+            found.append(importlib.import_module(name))
+        except ModuleNotFoundError as missing:
+            if missing.name != name:
+                raise  # the part is here, and something it needs is not
+    return found
+
+
+EXTENSIONS = _optional_parts()
 
 UNKNOWN_SPEAKER = "Someone"
 NAME_CHARS = 80
@@ -234,17 +268,20 @@ def _answer(agent, payload, prompt, log, now):
                 texts.extend(block["text"] for block in message["content"] if "text" in block)
         return texts
 
-    # Repositories are read only when the agent has been given an organisation to read from.
-    repositories = github.Repositories(state, person_texts, loader.SKILLS)
-    extra = dict(repositories.tools() if github.ORG else {}, **OWN_TOOLS)
+    extensions = [part.attach(turn, GITHUB_ORG, person_texts) for part in EXTENSIONS]
+    extra = dict(OWN_TOOLS)
+    for extension in extensions:
+        extra.update(extension.tools())
     tools = make_tools(turn, extra=extra)
 
     def before_model_call(event):
         current = rec.load(state, loader.SKILLS)
         agent.system_prompt = prompts.build_system_prompt(
-            current, rec.load_repositories(state), ends_text, warn_end
+            current, rec.load_repositories(state), ends_text, warn_end, extensions=extensions
         )
-        _sync_tools(agent, current_tools(turn, tools, current, always=tuple(OWN_TOOLS)))
+        always = tuple(OWN_TOOLS) + tuple(
+            name for extension in extensions for name in extension.offered(current))
+        _sync_tools(agent, current_tools(turn, tools, current, always=always))
 
     agent.hooks.add_callback(BeforeModelCallEvent, before_model_call)
     normalise(agent.messages)
@@ -265,12 +302,11 @@ def _answer(agent, payload, prompt, log, now):
     current = rec.load(state, loader.SKILLS)
     if current:
         log["skill"], log["stage"] = current["skill"], current["stage"]
-    log["toolCalls"] = turn.tool_calls + repositories.tool_calls
-    if repositories.repository:
-        # The repository's name and a count may be logged. No path, and no content.
-        log["repository"] = repositories.repository
-        log["repositoryFilesRead"] = repositories.files_this_request
+    log["toolCalls"] = turn.tool_calls + sum(
+        getattr(extension, "tool_calls", 0) for extension in extensions)
     log["documents"] = len(turn.documents)
+    for extension in extensions:
+        log.update(extension.log())
     log["inputTokens"], log["outputTokens"] = _token_usage(result)
 
     if prompts.is_quiet(text):

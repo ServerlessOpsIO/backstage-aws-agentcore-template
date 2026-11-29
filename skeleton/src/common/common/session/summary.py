@@ -7,7 +7,7 @@ to lead from, and silent about what must not be given away.
 Nothing in this module logs.
 """
 
-from session.render import name_of, value_text, words
+from common.session.render import name_of, value_text, words
 
 NO_SESSION = "No session is in progress in this conversation."
 

@@ -51,7 +51,7 @@ uv run --with boto3 scripts/invoke.py --session-id $SESSION --speaker "Ana Souza
 
 Who the agent is and the rules that always hold are in `src/agent/persona.md`; add a test to
 `tests/unit/test_prompt.py` for each rule it must keep. What a session is about is in a
-skill under `src/agent/skills/`. How any session is led is in `src/agent/session/guide.md`.
+skill under `src/agent/skills/`. How any session is led is in `src/common/common/session/guide.md`.
 [Guided sessions](10-guided-sessions.md) says how to change each and how to check the change.
 
 ## Play a fixed session
@@ -88,7 +88,7 @@ entry in the skill's `session.yaml` and the tool is made from it. See
 For any other tool, write a function with type hints and a docstring that describes it and
 its arguments, and add it to `OWN_TOOLS` in `src/agent/main.py` under the name the model
 should call it by. It is offered on every call to the model, in and out of a session. Say
-when to use it in the skill or in `src/agent/session/guide.md`. If the tool calls an AWS
+when to use it in the skill or in `src/common/common/session/guide.md`. If the tool calls an AWS
 service, add a statement to `AgentExecutionRole` in `template.yaml` scoped to the resources
 it uses. What a tool is given and what it answers must not be logged.
 

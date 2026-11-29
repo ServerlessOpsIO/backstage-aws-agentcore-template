@@ -6,9 +6,9 @@ import logging
 import pytest
 
 import example
-from session import record as rec
-from session import tools
-from session.tools import Turn
+from common.session import record as rec
+from common.session import tools
+from common.session.tools import Turn
 
 ANA, BEN = "Ana Souza", "Ben Okafor"
 
@@ -339,3 +339,48 @@ def test_removing_says_so_and_refuses_what_is_named(reviewed, state):
     assert reviewed.remove_item("P1") == "Not done. It is named by F1. Change or remove those first."
     assert reviewed.remove_item("F1") == "Removed F1. Say so."
     assert [item["id"] for item in load(state)["items"]] == ["P1"]
+
+
+# --- what an optional part of the agent may add -----------------------------------------------------
+
+
+def test_a_finish_carries_what_an_optional_part_adds_and_an_abandon_does_not(turn, state):
+    turn.request_change("finish")
+    later = next_message(state)
+    later.after_finish.append(lambda session: f"Then offer the extra for {session['subject']}.")
+    assert later.resolve_change(True).endswith(
+        "Do not write them out. Then offer the extra for Login service.")
+
+    other = example.FakeState()
+    t = turn_for(other)
+    t.start_session(example.SKILL, "Shop")
+    t.request_change("abandon")
+    later = next_message(other)
+    later.after_finish.append(lambda session: "Then offer the extra.")
+    assert "extra" not in later.resolve_change(True)
+
+
+def test_tools_named_as_always_offered_are_offered_whatever_the_record(turn, state):
+    static = tools.make_tools(turn, extra={"an_extra": lambda: ""})
+    assert "an_extra" not in tools.current_tools(turn, static, load(state))
+    assert "an_extra" in tools.current_tools(turn, static, load(state), always=("an_extra",))
+    assert "an_extra" in tools.current_tools(turn, static, None, always=("an_extra",))
+
+
+def test_a_finding_can_be_held_only_where_a_repository_can_be_read(turn):
+    assert "hold_finding" not in tools.make_tools(turn)
+    reading = {name: (lambda repository: "") for name in tools.READING_TOOLS}
+    assert "hold_finding" in tools.make_tools(turn, extra=reading)
+
+
+def test_a_finding_is_held_by_the_session_s_own_tool(turn, state):
+    rec.save_repositories(state, [{"name": "shop", "listed": True, "filesRead": ["README.md"]}])
+    assert turn.hold_finding("differs", "Shop", "README.md", "There is a queue.").startswith(
+        "Held. DO NOT mention it yet: the participants have not finished the parts stage.")
+    assert turn.hold_finding("differs", "other", "README.md", "x") == (
+        "Not done. That repository has not been read.")
+    assert "has not been read from shop" in turn.hold_finding("differs", "shop", "secrets.txt", "x")
+    turn.complete_stage()
+    turn.complete_stage()
+    assert turn.hold_finding("not_mentioned", "shop", "README.md", "There is a cache.").startswith(
+        "Recorded. State it now as a fact")

@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 import example
-from session import schema as sch
+from common.session import schema as sch
 
 GOOD = yaml.safe_load((example.SKILLS_DIR / example.SKILL / "session.yaml").read_text())
 

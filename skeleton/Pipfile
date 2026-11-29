@@ -8,6 +8,11 @@ name = "pypi"
 strands-agents = "==1.65.0"
 bedrock-agentcore = "==1.26.0"
 aws-opentelemetry-distro = "==0.22.0"
+# Signing as the agent's GitHub App, in a project with publishing to GitHub.
+# Both are in the image anyway, brought in by the packages above; they are
+# declared so that an upgrade cannot remove them.
+pyjwt = "==2.15.1"
+cryptography = "==50.0.2"
 
 # Tools for tests and scripts. These are not installed in the image.
 [dev-packages]
@@ -32,6 +37,9 @@ python_version = "${{ values.python_version }}"
 test = "pytest -vv tests"
 test-unit = "pytest -vv tests/unit"
 play-session = "python scripts/play_session.py"
+{%- if values.enable_github %}
+github-app = "python scripts/github_app_setup.py"
+{%- endif %}
 {%- if values.enable_slack_app %}
 slack-app = "python scripts/slack_app"
 {%- endif %}

@@ -26,7 +26,7 @@ from aws_lambda_powertools.utilities.data_classes import event_source, SQSEvent
 from aws_lambda_powertools.utilities.data_classes.sqs_event import SQSRecord
 from aws_lambda_powertools.utilities.typing import LambdaContext
 
-from common import agentcore
+from common.slack import agentcore
 from common.model.slack import (
     OUTCOME_ANSWERED,
     OUTCOME_DECLINED,

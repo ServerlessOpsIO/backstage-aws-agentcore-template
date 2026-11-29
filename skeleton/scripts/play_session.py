@@ -36,8 +36,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 # The skills' session.yaml files say what a written document must contain.
-sys.path.insert(0, str(ROOT / "src" / "agent"))
-from session import schema as sch  # noqa: E402
+sys.path.insert(0, str(ROOT / "src" / "common"))
+from common.session import schema as sch  # noqa: E402
 
 SESSIONS = ROOT / "data" / "sessions"
 SKILLS = ROOT / "src" / "agent" / "skills"

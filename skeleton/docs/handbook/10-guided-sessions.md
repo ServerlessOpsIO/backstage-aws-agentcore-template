@@ -15,8 +15,8 @@ with yours.
 | The persona | `src/agent/persona.md` | Who the agent is, how it speaks, and five rules that hold in every conversation. No word about how to run a session. **Yours.** |
 | A skill | `src/agent/skills/<name>/` | What one kind of session is about: its stages, what the participants give in each, the questions to ask, and what the agent must leave to them. No word about who the agent is. **Yours.** |
 | A fixed session | `data/sessions/<name>.yaml` | A made-up conversation that exercises the skill, to play against the deployed agent. **Yours.** |
-| The shared guide | `src/agent/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
-| The session engine | `src/agent/session/*.py`, `main.py`, `prompt.py`, `loader.py` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
+| The shared guide | `src/common/common/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
+| The session engine | `src/common/common/session/`, and `main.py`, `prompt.py` and `loader.py` in `src/agent/` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
 
 ## What people talking to the agent need to know
 
@@ -40,8 +40,10 @@ with yours.
   message.** After that the thread is no longer answered. The agent says the time when the
   session starts, and warns when a day is left.
 {%- endif %}
+{%- if values.enable_github %}
 - **It can read a repository** to check what you tell it: a public repository in the
-  `GitHubOrg` organisation, and only once someone has named it.
+  `${{ values.github_org }}` organisation, and only once someone has named it. See [GitHub](11-github.md).
+{%- endif %}
 
 ## Writing a skill
 
@@ -86,7 +88,7 @@ to this kind of session:
 - What the agent may still explain.
 - What kind of example to give, and what kind never to give.
 
-Do not repeat what `src/agent/session/guide.md` already says. Where a skill and the guide
+Do not repeat what `src/common/common/session/guide.md` already says. Where a skill and the guide
 differ, the model is told the skill is right.
 
 ### The session file
@@ -104,7 +106,7 @@ document:
     Options were compared by the advantages and drawbacks the participants gave for each.
 opening:                       # Optional. Said in the opening of every session.
   - you will not propose options or say which is best
-findings_after: context        # Optional. See "Reading a repository".
+findings_after: context        # Optional. For an agent that reads repositories.
 stages:                        # In order. The last is the one in which the document is given.
   - name: context              # Needs references/context.md
     title: Context             # Used in "the context stage" and in the document
@@ -156,6 +158,11 @@ refuse without it.
 | `refs` | The identifiers of several entries of another kind | `type: refs` and `to: option` |
 | `people` | Names of people in the session. The tool refuses a name of someone who has not written in it. | `type: people` |
 
+**`findings_after`.** Only for an agent with GitHub access, which can read a repository
+to check what it is told. What it finds is held back until the named stage is complete, so
+that people say what they know before they are told what a repository shows. Without the
+setting, findings are reported at once.
+
 **`fills`.** Names fields a stage is meant to fill in on entries that already exist: an
 owner for each action, a rating for each finding. The model is shown what is still empty
 while the stage is current, and told once when the stage is completed with some left. The
@@ -166,7 +173,7 @@ stage is offered `update_<kind>` for those kinds even when it does not list them
 open questions. A `table` has a column for each field. A `list` gives each entry's first
 text and its other fields in brackets; `group_by` names a `choice` field to group a list
 by. The section of a stage that was skipped or never reached says so. The document's
-wording and order are fixed by `src/agent/session/render.py`; the model writes none of it.
+wording and order are fixed by `src/common/common/session/render.py`; the model writes none of it.
 
 ### `SOURCE.md`
 
@@ -199,7 +206,7 @@ fails if it does.
 
 If your agent should do some of the work itself, the rule "You do not do the
 participants' work" is the one to rewrite, with its test, and the same rule under "How to
-lead" in `src/agent/session/guide.md`.
+lead" in `src/common/common/session/guide.md`.
 
 ## What the model is told, and when
 
@@ -219,8 +226,8 @@ left to the model's memory. The agent keeps a **session record**: structured dat
 every entry, the stages, the participants and the agent's notes. It is kept in the
 agent's state, in AgentCore Memory, with the conversation.
 
-The model changes the record only by calling tools (`src/agent/session/tools.py`). Code in
-`src/agent/session/record.py` keeps the rules that can be counted, whatever the model was
+The model changes the record only by calling tools (`src/common/common/session/tools.py`). Code in
+`src/common/common/session/record.py` keeps the rules that can be counted, whatever the model was
 told:
 
 | Rule | Kept by |
@@ -231,7 +238,9 @@ told:
 | Notes only when the session ends | Only a confirmed finish or abandon attaches them |
 | A finish, an abandon or a group's skip happens only on a later message | `resolve_change` refuses on the message that asked |
 | Who the participants are | Added by code from who wrote each message |
+{%- if values.enable_github %}
 | Repository findings are held until the stage named in `findings_after` is complete | `hold_finding` and `complete_stage` |
+{%- endif %}
 | Changes after the notes are marked | Set by code on every later change |
 | When silence is allowed | Decided from the request, not by the model |
 | What a message leads to is recorded once or not at all | The record is put back before a repeated or unfinished message |
@@ -254,36 +263,11 @@ session holds entries of it, that session's record no longer fits and the agent 
 conversation as having no session. Its conversation is still there, and the participants
 can start again.
 
-## Reading a repository
-
-`src/agent/github.py`. Every limit is in code.
-
-- Only public repositories of the organisation in the `GitHubOrg` setting. No tool takes
-  an owner or a web address. With the setting empty, the tools are not offered.
-- Only after a person has named the repository: by its name, as `organisation/name`, or by
-  a GitHub address in the organisation. A name inside a longer name does not count, nor
-  one that appears only in the agent's words or in a file.
-- A renamed or moved repository is refused: redirects are not followed.
-- A file must be in the list GitHub gave, and is read at the commit the list was taken at.
-- At most 30,000 characters of a file, 8 files for one reply and 30 in a session.
-- A file's content is handed to the model between markers that say it is content and not
-  instruction. It is not kept after the reply that read it.
-
-What the agent finds is kept as a finding and given to the participants as a fact, naming
-the file. With `findings_after` set in the session file, findings are held back until that
-stage is complete, so that people say what they know before they are told what the
-repository shows. Without it they are reported at once.
-
-No credential is used. GitHub allows 60 requests an hour from one network address without
-one, and the agent's address belongs to AWS and may be shared. A session costs three
-counted requests for each repository. When the limit is reached the agent says it cannot
-read and carries on from the conversation.
-
 ## Privacy
 
 No message text, reply, person's name, tool argument, file path, file content or document
 is written to any log. The agent's log record for a request has `skill`, `stage`,
-`toolCalls`, `documents`, and, when a repository was read, its name and a count of files.
+`toolCalls` and `documents`, and whatever the agent's optional parts add, which is never text.
 See [Observability](06-observability.md) for the two settings that keep the same things
 out of traces.
 
@@ -348,9 +332,11 @@ Item 4 is the one that matters most: a model that does the work once will do it 
 | --- | --- | --- |
 | How long a session can be picked up again | `MemoryEventExpiryDays` days | `template.yaml` |
 | Messages the model is shown | The last 40 | Strands default |
-| Stages in a skill | 2 to 12 | `src/agent/session/schema.py` |
-| Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/agent/session/schema.py` |
-| Hints | One for each entry in each stage | `src/agent/session/record.py` |
-| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/agent/github.py` |
-| Repository paths listed | 2,000 | `src/agent/github.py` |
+| Stages in a skill | 2 to 12 | `src/common/common/session/schema.py` |
+| Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/common/common/session/schema.py` |
+| Hints | One for each entry in each stage | `src/common/common/session/record.py` |
+{%- if values.enable_github %}
+| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/common/common/github/reading.py` |
+| Repository paths listed | 2,000 | `src/common/common/github/reading.py` |
+{%- endif %}
 | A person's name | 80 characters | `src/agent/main.py` |

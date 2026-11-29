@@ -16,7 +16,7 @@ from pathlib import Path
 
 from strands.vended_plugins.skills import Skill
 
-from session import schema as sch
+from common.session import schema as sch
 
 SKILLS_DIR = Path(__file__).parent / "skills"
 

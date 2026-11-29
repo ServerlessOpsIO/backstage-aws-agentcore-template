@@ -3,7 +3,7 @@
 There are two kinds of instruction, kept apart. The persona, in persona.md,
 says who the agent is, how it speaks and the rules that always hold. A skill,
 under skills/, says what one kind of session is about. How any session is led
-is in session/guide.md, which every skill shares.
+is in common/session/guide.md, which every skill shares.
 
 The order matters: the model follows best what comes last, so the record comes
 first, the skill after the shared guide, and the persona's rules last.
@@ -13,12 +13,13 @@ import re
 from pathlib import Path
 
 import loader
-from session.summary import summarise
+from common.session import summary
+from common.session.summary import summarise
 
 PERSONA = (Path(__file__).parent / "persona.md").read_text(encoding="utf-8").strip()
 # How to lead a session of any skill: starting, moving between stages, hints,
 # notes, staying quiet and finishing. A skill adds what is particular to it.
-GUIDE = (Path(__file__).parent / "session" / "guide.md").read_text(encoding="utf-8").strip()
+GUIDE = (Path(summary.__file__).parent / "guide.md").read_text(encoding="utf-8").strip()
 
 
 def _name(persona):
@@ -49,15 +50,23 @@ def _skills_section(skills):
     return "\n".join(lines)
 
 
-def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end=False, skills=None):
+def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end=False, skills=None,
+                        extensions=()):
     """Return the system prompt for the record as it stands.
 
     A pure function of its arguments, so that it can be called before every
     model call and always match the record.
+
+    extensions are the optional parts of the agent in use for this request (see
+    main.EXTENSIONS). Each may add lines to what is said of the session, and a
+    section to the guide.
     """
     skills = loader.SKILLS if skills is None else skills
-    parts = ["# SESSION RECORD\n\n" + summarise(record, repositories, thread_ends_at, warn_end)]
-    parts.append("# LEADING A SESSION\n\n" + GUIDE)
+    told = [summarise(record, repositories, thread_ends_at, warn_end)]
+    told += [line for extension in extensions for line in extension.lines(record)]
+    parts = ["# SESSION RECORD\n\n" + "\n".join(told)]
+    guides = [GUIDE] + [extension.guide for extension in extensions if extension.guide]
+    parts.append("# LEADING A SESSION\n\n" + "\n\n".join(guides))
     skill = skills.get(record["skill"]) if record else None
     if skill:
         parts.append(f"# SKILL: {skill.name}\n\n{skill.instructions}")

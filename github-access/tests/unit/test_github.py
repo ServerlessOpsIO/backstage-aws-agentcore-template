@@ -6,10 +6,12 @@ import logging
 import pytest
 
 import example
-import github
-from github import Repositories, named_in
-from session import record as rec
-from session.record import Record
+from common.github import reading as github
+from common.github import public
+from common.github.reading import Repositories, named_in
+from common.session import record as rec
+from common.session.record import Record
+from common.session.tools import AFTER_READING, Turn
 
 ORG = "ExampleOrg"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -62,7 +64,29 @@ def hub():
 
 
 def tools(state, hub, said=("our code is in url-shortener",)):
-    return Repositories(state, lambda: list(said), example.SKILLS, fetch=hub, org=ORG)
+    repositories = Repositories(state, lambda: list(said), fetch=hub, org=ORG, after_reading=AFTER_READING)
+    # A finding is recorded by the session's own tool, from what these tools read.
+    repositories.hold_finding = Turn(state, "Ana Souza", example.SKILLS, today="2026-11-21").hold_finding
+    return repositories
+
+
+# --- the tools belong to no session ---------------------------------------------
+
+
+def test_the_reading_tools_know_nothing_of_a_session(state, hub):
+    """They can be offered by an agent that has no sessions, or left out of one that has."""
+    repositories = Repositories(state, lambda: ["read url-shortener"], fetch=hub, org=ORG)
+    assert set(repositories.tools()) == {"list_repository_files", "read_repository_file"}
+    repositories.list_repository_files("url-shortener")
+    said = repositories.read_repository_file("url-shortener", "README.md")
+    assert said.endswith(github.AFTER_READING) and "hold_finding" not in said
+    assert set(state.values) == {github.STATE_KEY}
+
+
+def test_the_session_and_the_reading_tools_keep_repositories_in_the_same_place(state):
+    assert github.STATE_KEY == rec.KEY_REPOSITORIES
+    github.save_repositories(state, [{"name": "x", "listed": True}])
+    assert rec.load_repositories(state) == github.load_repositories(state)
 
 
 @pytest.fixture
@@ -307,13 +331,13 @@ def test_fetch_gives_up_after_ten_seconds_and_follows_no_redirect(monkeypatch):
         seen["handlers"] = handlers
         return Opener()
 
-    monkeypatch.setattr(github.urllib.request, "build_opener", build_opener)
+    monkeypatch.setattr(public.urllib.request, "build_opener", build_opener)
     with pytest.raises(github.Unreadable) as raised:
         github.fetch("https://api.github.com/repos/x/y")
     assert raised.value.reason == "unavailable"
     assert seen["timeout"] == 10 and seen["agent"] == "agentcore-agent"
-    assert seen["handlers"] == (github._NoRedirect,)
-    assert github._NoRedirect().redirect_request(None, None, 301, "Moved", {}, "https://elsewhere") is None
+    assert seen["handlers"] == (public._NoRedirect,)
+    assert public._NoRedirect().redirect_request(None, None, 301, "Moved", {}, "https://elsewhere") is None
 
 
 # --- findings -----------------------------------------------------------------
@@ -354,7 +378,7 @@ def test_a_finding_is_held_until_the_stage_named_for_it_is_complete(in_session, 
 
 
 def test_starting_a_session_keeps_the_entry_and_empties_what_was_read(listed, state):
-    from session.tools import Turn
+    from common.session.tools import Turn
     listed.read_repository_file("url-shortener", "README.md")
     Turn(state, "Ana Souza", example.SKILLS, today="2026-11-22").start_session(example.SKILL, "URL shortener")
     assert entry(state)["listed"] is True and entry(state)["filesRead"] == []

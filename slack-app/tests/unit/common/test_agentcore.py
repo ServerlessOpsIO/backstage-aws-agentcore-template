@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from common import agentcore
-from common.agentcore import AgentFailed
+from common.slack import agentcore
+from common.slack.agentcore import AgentFailed
 
 ARN = 'arn:aws:bedrock-agentcore:us-east-1:012345678910:runtime/engineering_agents_main-abc123'
 SESSION = 'slack-T0123ABCD-C0123ABCDEF-1731790000-111111'
@@ -34,7 +34,7 @@ def runtime(mocker, monkeypatch):
     monkeypatch.setenv('AGENT_RUNTIME_ARN', ARN)
 
     def use(fake):
-        mocker.patch('common.agentcore.client', return_value=fake)
+        mocker.patch('common.slack.agentcore.client', return_value=fake)
         return fake
     return use
 

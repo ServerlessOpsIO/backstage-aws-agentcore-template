@@ -7,6 +7,9 @@
 | `AgentRuntime` | `AWS::BedrockAgentCore::Runtime` | Runs the agent's container image. HTTP protocol, public network mode, IAM authorization. |
 | `AgentExecutionRole` | `AWS::IAM::Role` | What the agent may do: write its logs, traces and metrics, pull its image and invoke its model. |
 | `AgentMemory` | `AWS::BedrockAgentCore::Memory` | Keeps each conversation's messages and its session record, so the agent can continue a session. |
+{%- if values.enable_github %}
+| `GitHubAppKeyStore` | `AWS::SecretsManager::Secret` | The private key of the agent's GitHub App, readable only by the agent. Exists only once publishing is set up. |
+{%- endif %}
 {%- if values.enable_slack_app %}
 
 The stack deployed from `main` also has the Slack receiving service, once the Slack app's
@@ -43,6 +46,15 @@ src/agent/            # The code that ships in the image
 ├── main.py           # Entry point: input checks, one request, logging, errors
 ├── prompt.py         # Builds what the model is told, before every call to it
 ├── loader.py         # Reads the skills when the agent starts
+{%- if values.enable_github %}
+├── repositories.py   # Reading repositories: gives the agent the two reading tools
+├── repositories.md   # How to read a repository, for the model
+├── publishing.py     # Publishing to GitHub: its tools, and what the model is told
+├── publishing.md     # How to offer and carry out a publication
+├── publish.py        # The branch, the path and the words of a pull request
+{%- endif %}
+└── Dockerfile        # arm64 image, non-root user, port 8080
+src/common/common/    # Code the agent shares{% if values.enable_slack_app %} with the Slack functions{% endif %}. Copied into the image.
 ├── session/          # The session engine. A new kind of session needs no change here.
 │   ├── guide.md      # How any session is led: stages, hints, notes, quiet, finishing
 │   ├── schema.py     # Reads a skill's session.yaml
@@ -50,15 +62,22 @@ src/agent/            # The code that ships in the image
 │   ├── tools.py      # The tools the model calls, some made from session.yaml
 │   ├── summary.py    # The record as text for the model
 │   └── render.py     # The written document and the facilitator's notes
-├── github.py         # Reads files from public repositories of one organisation
-└── Dockerfile        # arm64 image, non-root user, port 8080
+{%- if values.enable_slack_app %}
+├── slack/, model/, util/  # What the Slack functions use, packaged with each
+{%- endif %}
+{%- if values.enable_github %}
+├── github/           # All of the agent's GitHub code
+│   ├── public.py     # Reads GitHub with no credential
+│   ├── reading.py    # The tools that read public repositories of one organisation
+│   ├── app.py        # Acts on GitHub as the agent's own app
+│   └── pulls.py      # The steps of opening a pull request
+{%- endif %}
 data/sessions/        # Fixed sessions to play against the deployed agent
 {%- if values.enable_slack_app %}
 src/handlers/         # The Lambda functions of the Slack receiving service
 ├── ReceiveSlackEvent/    # function.py and the requirements.txt packaged with it
 ├── AnswerSlackMessage/
 └── CleanUpSlackMessage/
-src/common/           # Code the three functions share, packaged with each
 data/handlers/        # Sample events and schemas for the functions
 openapi.yaml          # The one route of the public address
 slack/                # The Slack app's definition
@@ -67,6 +86,10 @@ Pipfile               # Dependencies: the agent's in [packages]; test tools and 
                       # functions import in [dev-packages]
 {%- else %}
 Pipfile               # Dependencies: runtime in [packages], test tools in [dev-packages]
+{%- endif %}
+{%- if values.enable_github %}
+github/manifest.json  # The agent's GitHub App: its name and its three permissions
+scripts/github_app_setup.py  # Creates the app and stores its client ID and key
 {%- endif %}
 Pipfile.lock          # Exact versions that CI and the image install
 .dockerignore         # Limits the Docker build context to the Pipfile and src/agent/

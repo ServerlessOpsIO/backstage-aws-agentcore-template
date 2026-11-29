@@ -10,8 +10,8 @@ Nothing in this module logs. The documents hold what people said and their names
 
 import re
 
-from session import schema as sch
-from session.record import ABANDONED, FINISHED
+from common.session import schema as sch
+from common.session.record import ABANDONED, FINISHED
 
 EMPTY = "—"
 CHANGED = "†"

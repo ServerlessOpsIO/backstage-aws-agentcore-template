@@ -11,8 +11,8 @@ import jsonschema
 import pytest
 from pytest_mock import MockerFixture
 
-from common import agentcore
-from common.agentcore import AgentFailed, AgentReply
+from common.slack import agentcore
+from common.slack.agentcore import AgentFailed, AgentReply
 from common.slack import text
 from common.slack.errors import SlackUnavailable
 from common.slack.thread import ThreadRead
@@ -117,7 +117,7 @@ class FakeSlack:
 
 
 class FakeAgent:
-    '''Stands in for common.agentcore.ask. Gives its replies in turn.'''
+    '''Stands in for common.slack.agentcore.ask. Gives its replies in turn.'''
 
     def __init__(self, *replies):
         self.replies = list(replies) or [AgentReply('answer', REPLY, 'agent-request-1')]

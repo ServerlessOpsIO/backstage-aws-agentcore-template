@@ -1,0 +1,16 @@
+{
+    "name": ${{ values.github_app_name | dump }},
+    "description": ${{ values.github_app_description | dump }},
+    "url": "https://github.com/${{ values.github_org }}/${{ values.component_name }}",
+    "public": false,
+    "hook_attributes": {
+        "url": "https://github.com/${{ values.github_org }}/${{ values.component_name }}",
+        "active": false
+    },
+    "default_events": [],
+    "default_permissions": {
+        "contents": "write",
+        "pull_requests": "write",
+        "metadata": "read"
+    }
+}

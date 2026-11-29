@@ -1,8 +1,11 @@
 # The Docker build context is the repository root. Only the files the image
-# needs are sent to the build.
+# needs are sent to the build: the Pipfile, the agent, and the common package.
 *
 !Pipfile
 !Pipfile.lock
 !src/agent
+!src/common
+src/common/setup.py
+src/common/*.egg-info
 src/agent/Dockerfile
 **/__pycache__

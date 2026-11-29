@@ -11,7 +11,7 @@ Nothing in this module logs. The record holds what people said and their names.
 
 import copy
 
-from session import schema as sch
+from common.session import schema as sch
 
 STAGE_STATUSES = ("not_started", "in_progress", "complete", "skipped")
 
@@ -143,6 +143,11 @@ class Record:
     @property
     def ended(self):
         return not self.in_progress
+
+    @property
+    def finished(self):
+        """Whether the session ended by being finished, and not by being abandoned."""
+        return self.data["status"] == FINISHED
 
     @property
     def notes_posted(self):

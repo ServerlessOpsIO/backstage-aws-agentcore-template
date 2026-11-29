@@ -15,7 +15,7 @@ from strands.session import FileSessionManager
 from strands.tools.executors import SequentialToolExecutor
 
 import example
-from common.github import repositories as github
+from common.github import reading as github
 import loader
 import main
 import prompt as prompts
@@ -483,7 +483,7 @@ def test_the_repository_tools_are_offered_and_only_its_name_and_a_count_are_logg
     from test_github import ORG, FakeGitHub
 
     hub = FakeGitHub()
-    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG))
+    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG, github.AFTER_READING))
 
     say(model,
         [("list_repository_files", {"repository": "url-shortener"})],
@@ -505,7 +505,7 @@ def test_a_repository_named_only_by_the_model_is_not_read(model, context, rememb
     from test_github import ORG, FakeGitHub
 
     hub = FakeGitHub()
-    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG))
+    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG, github.AFTER_READING))
 
     say(model, [("list_repository_files", {"repository": "url-shortener"})], "I could not read it.")
     main.invoke({"prompt": "can you look at our code?", "speakerName": "Ana Souza"}, context)

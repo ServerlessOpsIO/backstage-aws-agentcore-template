@@ -31,11 +31,13 @@ from strands.hooks import BeforeModelCallEvent
 from strands.models import BedrockModel
 from strands.tools.executors import SequentialToolExecutor
 
-from common.github import repositories as github
+from common.github import reading as github
 import loader
 import prompt as prompts
 from common.session import record as rec
-from common.session.tools import CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools
+from common.session.tools import (
+    AFTER_READING, CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools,
+)
 
 
 def _require_env(name):
@@ -264,7 +266,7 @@ def _answer(agent, payload, prompt, log, now):
         return texts
 
     # Repositories are read only when the agent has been given an organisation to read from.
-    repositories = github.Repositories(state, person_texts, loader.SKILLS)
+    repositories = github.Repositories(state, person_texts, after_reading=AFTER_READING)
     extensions = [part.attach(turn, github.ORG) for part in EXTENSIONS]
     extra = dict(repositories.tools() if github.ORG else {}, **OWN_TOOLS)
     for extension in extensions:

@@ -256,7 +256,7 @@ can start again.
 
 ## Reading a repository
 
-`src/common/common/github/repositories.py`. Every limit is in code.
+`src/common/common/github/reading.py`. Every limit is in code.
 
 - Only public repositories of the organisation in the `GitHubOrg` setting. No tool takes
   an owner or a web address. With the setting empty, the tools are not offered.
@@ -351,6 +351,6 @@ Item 4 is the one that matters most: a model that does the work once will do it 
 | Stages in a skill | 2 to 12 | `src/common/common/session/schema.py` |
 | Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/common/common/session/schema.py` |
 | Hints | One for each entry in each stage | `src/common/common/session/record.py` |
-| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/common/common/github/repositories.py` |
-| Repository paths listed | 2,000 | `src/common/common/github/repositories.py` |
+| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/common/common/github/reading.py` |
+| Repository paths listed | 2,000 | `src/common/common/github/reading.py` |
 | A person's name | 80 characters | `src/agent/main.py` |

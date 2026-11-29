@@ -69,7 +69,7 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
     ├── app.py            # Acts on GitHub as the agent's own app
     ├── pulls.py          # The steps of opening a pull request
 {%- endif %}
-    └── repositories.py   # The tools that read public repositories of one organisation
+    └── reading.py        # The tools that read public repositories of one organisation
 data/sessions/        # Fixed sessions to play against the deployed agent
 {%- if values.enable_slack_app %}
 src/handlers/         # The Lambda functions of the Slack receiving service

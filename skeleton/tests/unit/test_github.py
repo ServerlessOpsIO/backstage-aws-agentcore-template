@@ -6,11 +6,12 @@ import logging
 import pytest
 
 import example
-from common.github import repositories as github
+from common.github import reading as github
 from common.github import public
-from common.github.repositories import Repositories, named_in
+from common.github.reading import Repositories, named_in
 from common.session import record as rec
 from common.session.record import Record
+from common.session.tools import AFTER_READING, Turn
 
 ORG = "ExampleOrg"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -63,7 +64,29 @@ def hub():
 
 
 def tools(state, hub, said=("our code is in url-shortener",)):
-    return Repositories(state, lambda: list(said), example.SKILLS, fetch=hub, org=ORG)
+    repositories = Repositories(state, lambda: list(said), fetch=hub, org=ORG, after_reading=AFTER_READING)
+    # A finding is recorded by the session's own tool, from what these tools read.
+    repositories.hold_finding = Turn(state, "Ana Souza", example.SKILLS, today="2026-11-21").hold_finding
+    return repositories
+
+
+# --- the tools belong to no session ---------------------------------------------
+
+
+def test_the_reading_tools_know_nothing_of_a_session(state, hub):
+    """They can be offered by an agent that has no sessions, or left out of one that has."""
+    repositories = Repositories(state, lambda: ["read url-shortener"], fetch=hub, org=ORG)
+    assert set(repositories.tools()) == {"list_repository_files", "read_repository_file"}
+    repositories.list_repository_files("url-shortener")
+    said = repositories.read_repository_file("url-shortener", "README.md")
+    assert said.endswith(github.AFTER_READING) and "hold_finding" not in said
+    assert set(state.values) == {github.STATE_KEY}
+
+
+def test_the_session_and_the_reading_tools_keep_repositories_in_the_same_place(state):
+    assert github.STATE_KEY == rec.KEY_REPOSITORIES
+    github.save_repositories(state, [{"name": "x", "listed": True}])
+    assert rec.load_repositories(state) == github.load_repositories(state)
 
 
 @pytest.fixture

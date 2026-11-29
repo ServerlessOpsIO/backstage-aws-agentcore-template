@@ -45,6 +45,11 @@ REPOSITORY_TOOLS = READING_TOOLS + ("hold_finding",)
 AFTER_THE_END = ("add_open_question", "write_document", "remove_item")
 STATIC_TOOLS = (START,) + SESSION_TOOLS
 
+# What the model is told to do with a repository file once it has read it.
+AFTER_READING = (
+    "This content will not be shown to you again: record what matters now, with hold_finding."
+)
+
 SOMETHING_WENT_WRONG = (
     "That could not be done because of a fault, not because of what was asked. "
     "Tell the participants it was not recorded and carry on."
@@ -352,6 +357,35 @@ class Turn:
         session.remove(id)
         return f"Removed {id}. Say so."
 
+    # --- what a repository shows ----------------------------------------------
+
+    @_answers
+    @_changes
+    def hold_finding(self, session, kind: str, repository: str, file: str, fact: str) -> str:
+        """Record something you found in a repository file that bears on what the participants have said.
+
+        Args:
+            kind: differs when the file disagrees with what a participant said; not_mentioned for something relevant nobody has mentioned.
+            repository: The repository's name.
+            file: The path of the file it was found in.
+            fact: What the file shows, stated as a fact about the repository.
+        """
+        entry = next((r for r in rec.load_repositories(self.state)
+                      if r["name"].lower() == (repository or "").strip().lower()), None)
+        if entry is None:
+            raise Refused("That repository has not been read.")
+        finding = session.add_finding(kind, entry["name"], file, fact, entry.get("filesRead") or [])
+        if finding["reported"]:
+            return (
+                "Recorded. State it now as a fact, naming the file, and ask the participants "
+                "which is right or whether it belongs in the record. Add nothing until they say."
+            )
+        stage = session.schema.stage_title(session.schema.findings_after).lower()
+        return (
+            f"Held. DO NOT mention it yet: the participants have not finished the {stage} "
+            "stage. It will be given back to you when they do."
+        )
+
     # --- hints and notes ------------------------------------------------------
 
     @_answers
@@ -479,12 +513,16 @@ def make_tools(turn, extra=None):
     """Return the tools every skill shares, as {name: tool}, bound to one request's Turn.
 
     The tools for a skill's entries are added by current_tools, once there is a
-    session to say which skill is in use. extra adds tools kept elsewhere, such
-    as the repository tools, by name.
+    session to say which skill is in use. extra adds tools kept elsewhere, by
+    name: the two that read a repository, which are GitHub's own, and any of an
+    optional part of the agent. A finding can be held only where a repository
+    can be read, so hold_finding is made only when the reading tools are given.
     """
     tools = {name: tool(getattr(turn, name)) for name in STATIC_TOOLS}
     for name, function in (extra or {}).items():
         tools[name] = tool(function)
+    if all(name in tools for name in READING_TOOLS):
+        tools["hold_finding"] = tool(turn.hold_finding)
     return tools
 
 

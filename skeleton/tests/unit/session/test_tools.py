@@ -365,3 +365,22 @@ def test_tools_named_as_always_offered_are_offered_whatever_the_record(turn, sta
     assert "an_extra" not in tools.current_tools(turn, static, load(state))
     assert "an_extra" in tools.current_tools(turn, static, load(state), always=("an_extra",))
     assert "an_extra" in tools.current_tools(turn, static, None, always=("an_extra",))
+
+
+def test_a_finding_can_be_held_only_where_a_repository_can_be_read(turn):
+    assert "hold_finding" not in tools.make_tools(turn)
+    reading = {name: (lambda repository: "") for name in tools.READING_TOOLS}
+    assert "hold_finding" in tools.make_tools(turn, extra=reading)
+
+
+def test_a_finding_is_held_by_the_session_s_own_tool(turn, state):
+    rec.save_repositories(state, [{"name": "shop", "listed": True, "filesRead": ["README.md"]}])
+    assert turn.hold_finding("differs", "Shop", "README.md", "There is a queue.").startswith(
+        "Held. DO NOT mention it yet: the participants have not finished the parts stage.")
+    assert turn.hold_finding("differs", "other", "README.md", "x") == (
+        "Not done. That repository has not been read.")
+    assert "has not been read from shop" in turn.hold_finding("differs", "shop", "secrets.txt", "x")
+    turn.complete_stage()
+    turn.complete_stage()
+    assert turn.hold_finding("not_mentioned", "shop", "README.md", "There is a cache.").startswith(
+        "Recorded. State it now as a fact")

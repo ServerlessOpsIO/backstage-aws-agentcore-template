@@ -8,7 +8,7 @@ tests/unit/session/test_publishing_tools.py and the steps in tests/unit/test_pub
 import pytest
 
 import example
-from common.github import repositories as github
+from common.github import reading as github
 import main
 import prompt
 import publishing

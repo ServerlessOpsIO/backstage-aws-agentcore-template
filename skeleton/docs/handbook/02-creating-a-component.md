@@ -10,7 +10,7 @@ template, whose source is the `backstage-aws-agentcore-template` repository.
 | Component Info | Name, description, owner, domain, system, environment, account | `catalog-info.yaml`, `cfn-parameters.json`, `cfn-tags.json`, `samconfig.toml`, the repository's custom properties and the `DEPLOYMENT_ACCOUNT_ID` secret |
 | Agent configuration | The agent's name and role, model, reasoning effort, Python version, memory retention | `src/agent/persona.md`, `ModelId` and `ReasoningEffort` in `cfn-parameters.json`, the Dockerfile and workflows, and `MemoryEventExpiryDays` in `template.yaml` |
 | Slack | Whether to add a Slack front end, and the app's name, description, workspace and hostname | `slack/`, the `Slack app` workflow, `scripts/slack_app/`, the Lambda functions in `src/handlers/` and `src/common/`, `openapi.yaml`, the Slack resources in `template.yaml`, `Hostname` in `cfn-parameters.json`, their tests and two handbook pages. |
-| Spec Kit | Whether to initialize Spec Kit, and for which coding agent | The Spec Kit files in the repository |
+| Spec Kit | Whether to initialize Spec Kit, and for which coding agent. For Copilot, the principles for the project's constitution | The Spec Kit files in the repository, and for Copilot a pull request with the constitution |
 | Copilot Cloud Agent | Whether to launch a Copilot task, and its prompt | A Copilot task on the new repository |
 
 ## What the template does
@@ -20,8 +20,10 @@ template, whose source is the `backstage-aws-agentcore-template` repository.
 3. Initializes Spec Kit, when selected.
 4. Publishes the repository to GitHub and sets the `DEPLOYMENT_ACCOUNT_ID` secret.
 5. Registers the component in the catalog.
-6. Launches the Copilot task, when selected. If Spec Kit was initialized for Copilot, the task
-   writes the Spec Kit constitution and opens a pull request for it.
+6. When Spec Kit was initialized for Copilot, launches a Copilot task that writes the Spec
+   Kit constitution from the principles given on the form and opens a pull request for it.
+   For another coding agent, write the constitution in the repository with that agent.
+7. Launches the Copilot task, when selected.
 
 Publishing pushes to `main`, which starts the `Main` workflow. That first run fails until the
 [deployment prerequisites](03-configuration.md#deployment-prerequisites) are met.

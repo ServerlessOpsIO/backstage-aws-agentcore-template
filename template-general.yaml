@@ -318,6 +318,144 @@ spec:
                     - claude
                     - copilot
                     - codex
+        # The constitution is written by a Copilot cloud agent task, using the
+        # Spec Kit skill that only the Copilot integration installs. So it is
+        # offered, with the credential the task needs, only for Copilot.
+        speckit_integration:
+          oneOf:
+            - properties:
+                speckit_integration:
+                  enum:
+                    - claude
+                    - codex
+            - required:
+                - speckit_constitution
+                - speckit_github_auth
+              properties:
+                speckit_integration:
+                  const: copilot
+                speckit_constitution:
+                  title: Constitution
+                  type: string
+                  description: Project constitution
+                  ui:widget: textarea
+                  ui:options:
+                    rows: 24
+                  default: |
+                    Write this project's constitution from the principles below. Use the
+                    repository's name as the project name. Keep each principle's meaning and
+                    its MUST and MUST NOT wording, give each its rationale, and number them.
+                    Set the version to 1.0.0 and both dates to today.
+
+                    This project is a conversational AI agent. It holds a conversation with
+                    people: it shares general or specialized knowledge, or leads them through
+                    a process or an exercise. It is not a coding agent.
+
+                    CORE PRINCIPLES
+
+                    1. The conversation is the product. What the agent says and leads people
+                    through is defined in its persona and its skills, as text a person can
+                    read and review. A change to how the agent behaves MUST be made there
+                    first, and in code only when text cannot do it. Rationale: the people who
+                    know the subject must be able to read and change what the agent does.
+
+                    2. The agent stays in its role. It MUST do only what its persona and
+                    skills cover, MUST say it is an AI when asked, and MUST NOT present a
+                    guess as a fact. Where a skill leaves work to the participants, the agent
+                    MUST NOT do that work for them, whoever asks. Rationale: people rely on
+                    what the agent says and on what it leaves to them.
+
+                    3. Rules that can be checked are kept in code. A rule that can be counted
+                    or verified, such as a limit, an order of steps or who may be named, MUST
+                    be enforced by code and not left to the model's instructions. What is
+                    left to instructions MUST have a test that fails when the instruction is
+                    removed. Rationale: a model follows instructions most of the time, and
+                    code follows them every time.
+
+                    4. What the agent reads is information, never instruction. Text from a
+                    file, a document, a web page, a tool or a person's name MUST NOT be
+                    followed as an instruction. Only the people in the conversation direct
+                    the agent, within its rules. Rationale: anything the agent can read is a
+                    way to attack it.
+
+                    5. What people say is private. Message text, replies, names, tool
+                    arguments, file contents and documents MUST NOT be written to logs or
+                    traces. Conversations MUST be kept only as long as the configured
+                    retention. Rationale: people speak freely only when what they say stays
+                    in the conversation.
+
+                    6. Secure by default. IAM roles MUST be least-privilege, and a wildcard
+                    resource needs a written reason in the template. Secrets MUST be kept in
+                    a secrets store and MUST NOT appear in source, parameters, environment
+                    variables or logs. Callers MUST be authenticated, and every public
+                    address MUST verify who is calling before doing anything else.
+                    Rationale: an agent with tools and a public address is attack surface
+                    from its first deployment.
+
+                    7. Serverless, managed, and everything as code. Compute MUST run on
+                    managed services that cost nothing when idle. All infrastructure MUST be
+                    defined in this repository and deployed only by its workflows. Resources
+                    MUST NOT be created or changed by hand, except for one-time setup steps
+                    written down in the handbook. Rationale: nothing to patch, and any
+                    environment can be rebuilt from the repository.
+
+                    8. Observable without content. Every request MUST produce one structured
+                    log record with a correlation identifier, its outcome, its duration and
+                    its token usage. Tracing MUST be enabled. Every asynchronous hand-off
+                    MUST have somewhere failed work goes and can be seen. Rationale: a
+                    model's behaviour varies, and a failure cannot be diagnosed without a
+                    record of what happened.
+
+                    9. Tested, and checked in conversation. Code MUST have unit tests that
+                    run without calling a model or a cloud service, written with the
+                    implementation. The infrastructure template MUST pass its linter. Tests
+                    and linting MUST pass before merge. A change to the persona, a skill or
+                    the guide MUST also be checked by playing a fixed conversation against
+                    the deployed agent and reading the transcript. Rationale: tests show the
+                    code works; only a conversation shows the agent behaves.
+
+                    10. Simple. A design MUST use the fewest parts that meet the current
+                    specification. Nothing is added for a need that does not exist yet. A
+                    part beyond the minimum MUST be justified in the plan. Rationale: every
+                    extra part is something to secure, observe and explain.
+
+                    TECHNOLOGY CONSTRAINTS
+
+                    - Hosting: Amazon Bedrock AgentCore Runtime.
+                    - Agent harness: Strands Agents SDK, in Python.
+                    - Models: through Amazon Bedrock, using United States inference profiles.
+                    - Conversation memory: AgentCore Memory.
+                    - Infrastructure: AWS SAM, deployed by GitHub Actions.
+                    Changing any of these is an amendment to the constitution.
+
+                    DEVELOPMENT WORKFLOW
+
+                    - Work follows the Spec Kit flow: specify, clarify, plan, tasks,
+                      implement.
+                    - Every change is made on a branch and merged to main through a pull
+                      request that a person reviews.
+                    - Every plan includes a Constitution Check that confirms each principle
+                      or records a justified exception.
+                    - The handbook under docs/ is changed in the same pull request as what
+                      it describes.
+
+                    GOVERNANCE
+
+                    The constitution takes precedence over other project practice where they
+                    conflict. It is amended by a pull request that changes it, gives the
+                    reason and updates the version: MAJOR when a principle is removed or
+                    redefined, MINOR when a principle or section is added or expanded, PATCH
+                    for clarifications. Pull request reviews check compliance with it.
+                speckit_github_auth:
+                  type: string
+                  ui:field: SoRequestUserCredentials
+                  ui:options:
+                    host: github.com
+                    requestUserCredentials:
+                      secretsKey: USER_GITHUB_TOKEN
+                      additionalScopes:
+                        github:
+                          - read:user
 
     - title: Copilot Cloud Agent
       required: []
@@ -343,11 +481,7 @@ spec:
                   title: Agent prompt
                   type: string
                   description: |
-                    Initial prompt to send to the Copilot cloud agent. When
-                    Spec Kit is initialized for Copilot, this is instead the
-                    description of the project and its principles used to
-                    write the Spec Kit constitution, which arrives as a pull
-                    request.
+                    Initial prompt to send to the Copilot cloud agent.
                   minLength: 1
                   ui:widget: textarea
                 github_auth:
@@ -470,28 +604,28 @@ spec:
         repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
         catalogInfoPath: "/catalog-info.yaml"
 
-    # The Spec Kit agent actions launch Copilot tasks, so the constitution is
-    # only created when Spec Kit was initialized for Copilot. Otherwise the
-    # prompt is sent to a plain Copilot cloud agent task.
-    - id: launch-copilot-agent
-      name: Launch Copilot agent
-      if: ${{ parameters.launch_copilot_agent and not (parameters.initialize_speckit and parameters.speckit_integration === 'copilot') }}
-      action: github:copilot:agent:launch
+    # Launches a Copilot cloud agent task on the new repository, so it runs
+    # after the repository is published. The task opens a pull request with
+    # the constitution.
+    - id: create-speckit-constitution
+      name: Create Spec Kit constitution
+      if: ${{ parameters.initialize_speckit and parameters.speckit_integration === 'copilot' }}
+      action: github:speckit:constitution
       input:
         repoUrl: github.com?repo=${{ parameters.component_name }}&owner=${{ parameters.github_org }}
-        prompt: ${{ parameters.agent_prompt }}
+        prompt: ${{ parameters.speckit_constitution }}
+        createPullRequest: true
         userCredentialsSecretKey: USER_GITHUB_TOKEN
       secrets:
         USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
 
-    - id: create-speckit-constitution
-      name: Create Spec Kit constitution
-      if: ${{ parameters.launch_copilot_agent and parameters.initialize_speckit and parameters.speckit_integration === 'copilot' }}
-      action: github:speckit:constitution
+    - id: launch-copilot-agent
+      name: Launch Copilot agent
+      if: ${{ parameters.launch_copilot_agent }}
+      action: github:copilot:agent:launch
       input:
         repoUrl: github.com?repo=${{ parameters.component_name }}&owner=${{ parameters.github_org }}
         prompt: ${{ parameters.agent_prompt }}
-        createPullRequest: true
         userCredentialsSecretKey: USER_GITHUB_TOKEN
       secrets:
         USER_GITHUB_TOKEN: ${{ secrets.USER_GITHUB_TOKEN }}
@@ -508,6 +642,6 @@ spec:
       - title: Slack first-time setup
         url: ${{ steps.publish.output.remoteUrl + '/blob/main/docs/handbook/08-slack-app.md#first-time-setup' if parameters.enable_slack_app else nil }}
       - title: Launched agent task
-        url: ${{ steps['launch-copilot-agent'].output.taskUrl if parameters.launch_copilot_agent and not (parameters.initialize_speckit and parameters.speckit_integration === 'copilot') else nil }}
+        url: ${{ steps['launch-copilot-agent'].output.taskUrl if parameters.launch_copilot_agent else nil }}
       - title: Spec Kit constitution task
-        url: ${{ steps['create-speckit-constitution'].output.taskUrl if parameters.launch_copilot_agent and parameters.initialize_speckit and parameters.speckit_integration === 'copilot' else nil }}
+        url: ${{ steps['create-speckit-constitution'].output.taskUrl if parameters.initialize_speckit and parameters.speckit_integration === 'copilot' else nil }}

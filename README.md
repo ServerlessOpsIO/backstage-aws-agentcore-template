@@ -31,7 +31,6 @@ as Markdown and one YAML file.
 - A session engine (`src/common/common/session/`) that works from a skill's `session.yaml`: the
   session record, the tools the model is offered in each stage, hints, facilitator's notes,
   and the written document. A new kind of session needs no new code
-- A reader for public repositories of one GitHub organisation
 - A command that plays a fixed session against the deployed agent and checks the result
 - An AWS SAM `template.yaml` with an AgentCore Runtime, a least-privilege IAM execution role
   and an AgentCore Memory, which holds each conversation and its session record
@@ -45,9 +44,12 @@ as Markdown and one YAML file.
     branches, applies it on `main`, reapplies it daily and creates the app when started by hand
   - a receiving service that passes Slack messages to the agent and posts its replies: an API
     Gateway address, three Lambda functions, two SQS queues and two Secrets Manager secrets
-- Optionally, publishing to GitHub: when a session finishes, the agent offers to open a pull
-  request that adds the session's document to a repository. It acts as a GitHub App of its
-  own, created from a manifest in the repository by one command
+- Optionally, GitHub access, for repositories of one organisation:
+  - reading: once a person names a public repository, the agent may read its files to check
+    what it is told
+  - publishing: when a session finishes, the agent offers to open a pull request that adds
+    the session's document to a repository. It acts as a GitHub App of its own, created from
+    a manifest in the repository by one command
 - Optionally, Spec Kit initialized for Claude, Copilot or Codex
 
 ## Repository layout
@@ -62,21 +64,24 @@ as Markdown and one YAML file.
   replaces the skeleton's, adding the development packages the Slack code needs. Regenerate
   both lock files together when a dependency changes.
 
-- `github-publish/`: publishing to GitHub, copied over the project only when that option is
-  selected: the code that publishes, the manifest of the agent's GitHub App, the command that
-  creates the app, their tests and a handbook page. Its resources are in
-  `skeleton/template.yaml`, inside `{% if values.enable_github_publishing %}`.
+- `github-access/`: all of the generated agent's GitHub code, copied over the project only when
+  GitHub access is selected: the tools that read repositories, the code that publishes, the
+  GitHub client they share (`src/common/common/github/`), the manifest of the agent's GitHub App,
+  the command that creates the app, their tests and a handbook page. Its resources are in
+  `skeleton/template.yaml`, inside `{% if values.enable_github %}`. A project without the
+  option has no GitHub code.
 
-  The skeleton's session engine knows nothing of publishing. `skeleton/src/agent/main.py`
-  looks for optional parts by name (`OPTIONAL_PARTS`) and attaches the ones it finds to each
-  request; `github-publish/src/agent/publishing.py` is one. A further optional capability is
-  added the same way: a module in an overlay, and its name in that list.
+  The skeleton's session engine knows nothing of GitHub. `skeleton/src/agent/main.py` looks for
+  optional parts by name (`OPTIONAL_PARTS`) and attaches the ones it finds to each request.
+  `github-access/src/agent/repositories.py` and `publishing.py` are the two there are. A further
+  optional capability is added the same way: a module in an overlay, and its name in that
+  list.
 
   Two runtime packages that only publishing imports, `pyjwt` and `cryptography`, are declared
   in every project's `Pipfile`. Both are in the image anyway, brought in by other packages,
   and declaring them always keeps the template to two lock files.
 
-Files under `skeleton/`, `pipeline/`, `slack-app/` and `github-publish/` are rendered by the scaffolder, so `${{ values.* }}`
+Files under `skeleton/`, `pipeline/`, `slack-app/` and `github-access/` are rendered by the scaffolder, so `${{ values.* }}`
 and `{% ... %}` are template syntax. GitHub Actions expressions in the workflows are wrapped in
 `{% raw %}`.
 
@@ -88,12 +93,12 @@ The template asks for:
 - the agent's name and role, its Bedrock model, the Python version, and how long conversations
   are remembered
 - whether to add a Slack front end, and the app's name, description, workspace and hostname
-- whether the agent may publish to GitHub, and its GitHub App's name and description
+- whether the agent has GitHub access, and its GitHub App's name and description
 - whether to initialize Spec Kit, and for which coding agent
 - whether to launch a Copilot cloud agent task
 
 It then fetches the catalog entities, copies the skeleton, the pipeline, the Slack files and the
-GitHub publishing files, initializes Spec
+GitHub access files, initializes Spec
 Kit, publishes the repository, registers the component and launches the Copilot task.
 
 ## Requirements

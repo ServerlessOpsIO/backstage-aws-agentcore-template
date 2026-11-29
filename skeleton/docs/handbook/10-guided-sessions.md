@@ -40,8 +40,10 @@ with yours.
   message.** After that the thread is no longer answered. The agent says the time when the
   session starts, and warns when a day is left.
 {%- endif %}
+{%- if values.enable_github %}
 - **It can read a repository** to check what you tell it: a public repository in the
-  `GitHubOrg` organisation, and only once someone has named it.
+  `${{ values.github_org }}` organisation, and only once someone has named it. See [GitHub](11-github.md).
+{%- endif %}
 
 ## Writing a skill
 
@@ -104,7 +106,7 @@ document:
     Options were compared by the advantages and drawbacks the participants gave for each.
 opening:                       # Optional. Said in the opening of every session.
   - you will not propose options or say which is best
-findings_after: context        # Optional. See "Reading a repository".
+findings_after: context        # Optional. For an agent that reads repositories.
 stages:                        # In order. The last is the one in which the document is given.
   - name: context              # Needs references/context.md
     title: Context             # Used in "the context stage" and in the document
@@ -155,6 +157,11 @@ refuse without it.
 | `ref` | The identifier of one entry of another kind. The tool refuses an identifier that does not exist or is of another kind. | `type: ref` and `to: option` |
 | `refs` | The identifiers of several entries of another kind | `type: refs` and `to: option` |
 | `people` | Names of people in the session. The tool refuses a name of someone who has not written in it. | `type: people` |
+
+**`findings_after`.** Only for an agent with GitHub access, which can read a repository
+to check what it is told. What it finds is held back until the named stage is complete, so
+that people say what they know before they are told what a repository shows. Without the
+setting, findings are reported at once.
 
 **`fills`.** Names fields a stage is meant to fill in on entries that already exist: an
 owner for each action, a rating for each finding. The model is shown what is still empty
@@ -231,7 +238,9 @@ told:
 | Notes only when the session ends | Only a confirmed finish or abandon attaches them |
 | A finish, an abandon or a group's skip happens only on a later message | `resolve_change` refuses on the message that asked |
 | Who the participants are | Added by code from who wrote each message |
+{%- if values.enable_github %}
 | Repository findings are held until the stage named in `findings_after` is complete | `hold_finding` and `complete_stage` |
+{%- endif %}
 | Changes after the notes are marked | Set by code on every later change |
 | When silence is allowed | Decided from the request, not by the model |
 | What a message leads to is recorded once or not at all | The record is put back before a repeated or unfinished message |
@@ -254,36 +263,11 @@ session holds entries of it, that session's record no longer fits and the agent 
 conversation as having no session. Its conversation is still there, and the participants
 can start again.
 
-## Reading a repository
-
-`src/common/common/github/reading.py`. Every limit is in code.
-
-- Only public repositories of the organisation in the `GitHubOrg` setting. No tool takes
-  an owner or a web address. With the setting empty, the tools are not offered.
-- Only after a person has named the repository: by its name, as `organisation/name`, or by
-  a GitHub address in the organisation. A name inside a longer name does not count, nor
-  one that appears only in the agent's words or in a file.
-- A renamed or moved repository is refused: redirects are not followed.
-- A file must be in the list GitHub gave, and is read at the commit the list was taken at.
-- At most 30,000 characters of a file, 8 files for one reply and 30 in a session.
-- A file's content is handed to the model between markers that say it is content and not
-  instruction. It is not kept after the reply that read it.
-
-What the agent finds is kept as a finding and given to the participants as a fact, naming
-the file. With `findings_after` set in the session file, findings are held back until that
-stage is complete, so that people say what they know before they are told what the
-repository shows. Without it they are reported at once.
-
-No credential is used. GitHub allows 60 requests an hour from one network address without
-one, and the agent's address belongs to AWS and may be shared. A session costs three
-counted requests for each repository. When the limit is reached the agent says it cannot
-read and carries on from the conversation.
-
 ## Privacy
 
 No message text, reply, person's name, tool argument, file path, file content or document
 is written to any log. The agent's log record for a request has `skill`, `stage`,
-`toolCalls`, `documents`, and, when a repository was read, its name and a count of files.
+`toolCalls` and `documents`, and whatever the agent's optional parts add, which is never text.
 See [Observability](06-observability.md) for the two settings that keep the same things
 out of traces.
 
@@ -351,6 +335,8 @@ Item 4 is the one that matters most: a model that does the work once will do it 
 | Stages in a skill | 2 to 12 | `src/common/common/session/schema.py` |
 | Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/common/common/session/schema.py` |
 | Hints | One for each entry in each stage | `src/common/common/session/record.py` |
+{%- if values.enable_github %}
 | Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/common/common/github/reading.py` |
 | Repository paths listed | 2,000 | `src/common/common/github/reading.py` |
+{%- endif %}
 | A person's name | 80 characters | `src/agent/main.py` |

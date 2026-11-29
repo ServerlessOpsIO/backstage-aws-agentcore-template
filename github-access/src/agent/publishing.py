@@ -398,7 +398,7 @@ class Publishing:
         return self._publish(session, waiting["repository"], waiting["path"], waiting["reasons"])
 
 
-def attach(turn, org):
+def attach(turn, org, person_texts=None):
     """Return publishing for one request. It can publish only where the deployment has been
     given an organisation and the app's client ID and key."""
     publisher = github_app.app(org) if org and github_app.set_up() else None

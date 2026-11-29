@@ -60,10 +60,10 @@ override one:
 | `MaxPromptChars` | `4000` | Longest prompt accepted |
 | `LogLevel` | `INFO` | Agent log level |
 | `MemoryEventExpiryDays` | `${{ values.memory_expiry_days }}` | Days a conversation's messages and its session record are kept, and so how long a session can be picked up again.{% if values.enable_slack_app %} Also how old a Slack thread may be before ${{ values.slack_app_name }} asks for a new one, and so how long a session in a thread has to finish.{% endif %} |
+{%- if values.enable_github %}
 | `GitHubOrg` | `${{ values.github_org }}` | The GitHub organisation whose public repositories the agent may read. It reads no other. Set it to an empty string and the agent reads none. |
-{%- if values.enable_github_publishing %}
 | `GitHubAppClientId` | from the variable `X_GITHUB_APP_CLIENT_ID` | The client ID of the agent's GitHub App. Empty turns publishing off. |
-| `GitHubAppPrivateKey` | from the secret `X_GITHUB_APP_PRIVATE_KEY_B64` | The app's private key, base64 on one line. Empty turns publishing off. See [Publishing to GitHub](11-publishing-to-github.md). |
+| `GitHubAppPrivateKey` | from the secret `X_GITHUB_APP_PRIVATE_KEY_B64` | The app's private key, base64 on one line. Empty turns publishing off. See [GitHub](11-github.md). |
 {%- endif %}
 
 Before CloudWatch Transaction Search is turned on, check that the runtime still has the two
@@ -87,7 +87,7 @@ configured model does not accept makes requests fail until it is corrected.
 ## Environment variables
 
 The runtime passes these to the agent: `MODEL_ID`, `REASONING_EFFORT`, `MAX_PROMPT_CHARS`,
-`LOG_LEVEL`, `MEMORY_ID`, `GITHUB_ORG` and the two settings that keep content out of traces.
+`LOG_LEVEL`, `MEMORY_ID`{% if values.enable_github %}, `GITHUB_ORG`{% endif %} and the two settings that keep content out of traces.
 Add more under `EnvironmentVariables` in `template.yaml`.
 
 `MODEL_ID` is required. The agent has no fallback model and does not start without it.

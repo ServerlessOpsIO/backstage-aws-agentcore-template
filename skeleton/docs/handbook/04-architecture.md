@@ -7,7 +7,7 @@
 | `AgentRuntime` | `AWS::BedrockAgentCore::Runtime` | Runs the agent's container image. HTTP protocol, public network mode, IAM authorization. |
 | `AgentExecutionRole` | `AWS::IAM::Role` | What the agent may do: write its logs, traces and metrics, pull its image and invoke its model. |
 | `AgentMemory` | `AWS::BedrockAgentCore::Memory` | Keeps each conversation's messages and its session record, so the agent can continue a session. |
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
 | `GitHubAppKeyStore` | `AWS::SecretsManager::Secret` | The private key of the agent's GitHub App, readable only by the agent. Exists only once publishing is set up. |
 {%- endif %}
 {%- if values.enable_slack_app %}
@@ -46,7 +46,9 @@ src/agent/            # The code that ships in the image
 ├── main.py           # Entry point: input checks, one request, logging, errors
 ├── prompt.py         # Builds what the model is told, before every call to it
 ├── loader.py         # Reads the skills when the agent starts
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
+├── repositories.py   # Reading repositories: gives the agent the two reading tools
+├── repositories.md   # How to read a repository, for the model
 ├── publishing.py     # Publishing to GitHub: its tools, and what the model is told
 ├── publishing.md     # How to offer and carry out a publication
 ├── publish.py        # The branch, the path and the words of a pull request
@@ -63,13 +65,13 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
 {%- if values.enable_slack_app %}
 ├── slack/, model/, util/  # What the Slack functions use, packaged with each
 {%- endif %}
-└── github/
-    ├── public.py         # Reads GitHub with no credential
-{%- if values.enable_github_publishing %}
-    ├── app.py            # Acts on GitHub as the agent's own app
-    ├── pulls.py          # The steps of opening a pull request
+{%- if values.enable_github %}
+├── github/           # All of the agent's GitHub code
+│   ├── public.py     # Reads GitHub with no credential
+│   ├── reading.py    # The tools that read public repositories of one organisation
+│   ├── app.py        # Acts on GitHub as the agent's own app
+│   └── pulls.py      # The steps of opening a pull request
 {%- endif %}
-    └── reading.py        # The tools that read public repositories of one organisation
 data/sessions/        # Fixed sessions to play against the deployed agent
 {%- if values.enable_slack_app %}
 src/handlers/         # The Lambda functions of the Slack receiving service
@@ -85,7 +87,7 @@ Pipfile               # Dependencies: the agent's in [packages]; test tools and 
 {%- else %}
 Pipfile               # Dependencies: runtime in [packages], test tools in [dev-packages]
 {%- endif %}
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
 github/manifest.json  # The agent's GitHub App: its name and its three permissions
 scripts/github_app_setup.py  # Creates the app and stores its client ID and key
 {%- endif %}

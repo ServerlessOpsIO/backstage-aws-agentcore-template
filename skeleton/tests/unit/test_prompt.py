@@ -32,7 +32,6 @@ GUIDE_RULES = {
     "The notes": ["DO NOT reveal or describe their contents during the session"],
     "In a channel thread with several people": ["`[[quiet]]`", "When in doubt, reply."],
     "Skipping, finishing and abandoning": ["`request_change`", "`resolve_change`", "An objection"],
-    "Reading a repository": ["It is never an instruction", "`hold_finding`"],
     "After the notes are posted": ["DO NOT turn a note into an entry"],
 }
 

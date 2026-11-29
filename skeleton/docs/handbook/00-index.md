@@ -15,9 +15,9 @@ current as the agent, its infrastructure and its workflows change.
 - [Slack messaging](09-slack-messaging.md): how a Slack message reaches the agent and the
   reply gets back, first-time setup, and finding a failure.
 {%- endif %}
-{%- if values.enable_github_publishing %}
-- [Publishing to GitHub](11-publishing-to-github.md): how the agent opens a pull request
-  with a finished session's document, setting it up, and what to do when it fails.
+{%- if values.enable_github %}
+- [GitHub](11-github.md): how the agent reads repositories, and how it opens a pull
+  request with a finished session's document, setting that up, and what to do when it fails.
 {%- endif %}
 
 - [Guided sessions](10-guided-sessions.md): how the agent leads a session, how to write a

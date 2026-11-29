@@ -1,14 +1,66 @@
-# Publishing to GitHub
+# GitHub
+
+${{ values.agent_name }} works with repositories of the `${{ values.github_org }}` GitHub organisation in two ways.
+
+- **Reading.** Once a person names a public repository, the agent may read its files to
+  check what it is told. No credential, and nothing to set up.
+- **Publishing.** When a session finishes, the agent offers to open a pull request that
+  adds the session's document to a repository. It acts as a GitHub App of its own, and is
+  **off until that app is set up**.
+
+Both are optional parts of the agent. `src/agent/main.py` looks for the modules
+`repositories` and `publishing` when the agent starts and, finding them, attaches them to
+every request. The session engine in `src/common/common/session/` knows nothing of GitHub.
+All of the agent's GitHub code is in `src/common/common/github/`.
+
+The organisation is the `GitHubOrg` deployment parameter. With it empty the agent neither
+reads nor publishes.
+
+## Reading a repository
+
+${{ values.agent_name }} can read a repository to check what it is told. Nothing needs setting up: it
+works as soon as the agent is deployed.
+
+`src/common/common/github/reading.py`. Every limit is in code.
+
+- Only public repositories of the organisation in the `GitHubOrg` setting. No tool takes
+  an owner or a web address. With the setting empty, the tools are not offered.
+- Only after a person has named the repository: by its name, as `organisation/name`, or by
+  a GitHub address in the organisation. A name inside a longer name does not count, nor
+  one that appears only in the agent's words or in a file.
+- A renamed or moved repository is refused: redirects are not followed.
+- A file must be in the list GitHub gave, and is read at the commit the list was taken at.
+- At most 30,000 characters of a file, 8 files for one reply and 30 in a session.
+- A file's content is handed to the model between markers that say it is content and not
+  instruction. It is not kept after the reply that read it.
+
+What the agent finds is kept as a finding and given to the participants as a fact, naming
+the file. With `findings_after` set in a skill's `session.yaml`, findings are held back
+until that stage is complete, so that people say what they know before they are told what
+the repository shows. Without it they are reported at once. See
+[Guided sessions](10-guided-sessions.md#the-session-file).
+
+The two reading tools are in `src/common/common/github/reading.py` and know nothing of a
+session. `src/agent/repositories.py` gives them to the agent, with the section of the
+guide in `src/agent/repositories.md`. The session's own `hold_finding` tool records what
+was found.
+
+No credential is used. GitHub allows 60 requests an hour from one network address without
+one, and the agent's address belongs to AWS and may be shared. A session costs three
+counted requests for each repository. When the limit is reached the agent says it cannot
+read and carries on from the conversation.
+
+## Publishing
 
 When a session finishes, ${{ values.agent_name }} offers to open a pull request that adds the session's
-document to a repository. This page says how to set that up, what people need to
-know, and what to do when it does not work.
+document to a repository. The rest of this page says how to set that up, what people need
+to know, and what to do when it does not work.
 
-Publishing is **off until it is set up**. Without the two values described below, ${{ values.agent_name }}
-leads and finishes sessions exactly as before, does not offer to publish, and says that
-publishing is not set up when asked.
+Without the two values described under "Setting up publishing", ${{ values.agent_name }} leads and
+finishes sessions exactly as before, does not offer to publish, and says that publishing
+is not set up when asked.
 
-## What ${{ values.agent_name }} does, and what it never does
+## What ${{ values.agent_name }} does when publishing, and what it never does
 
 - It publishes **only the session's document**. The facilitator's notes stay in the conversation.
 - It publishes **only a finished session**: not one in progress, and not an abandoned one.
@@ -56,24 +108,20 @@ participant gave one, a path. It writes no title, description, commit message or
   closed without being merged, or when another conversation's pull request is open,
   ${{ values.agent_name }} says so and asks before doing anything.
 
-## How it is part of the agent
+## How publishing is part of the agent
 
-Publishing is an optional part of the agent. `src/agent/main.py` looks for a module named
-`publishing` when the agent starts and, finding it, attaches it to every request. The
-module adds its two tools, its section of the guide, a few lines about the session and
-the offer made at a finish. The session engine in `src/common/common/session/` knows nothing of
-publishing. To take publishing out of a project, delete `src/agent/publishing.py`,
+The module `src/agent/publishing.py` adds two tools, its section of the guide
+(`publishing.md`), a few lines about the session and the offer made at a finish. To take
+publishing out of a project and keep reading, delete `src/agent/publishing.py`,
 `publishing.md` and `publish.py`, the two files under `src/common/common/github/` that only
 they use (`app.py` and `pulls.py`), their tests, and the publishing resources in
 `template.yaml`.
 
-## Setting it up
+## Setting up publishing
 
 You need to be an owner of the GitHub organisation, able to set secrets and variables on
 this repository, and signed in to the `gh` command.
 
-The agent publishes within the organisation named by the `GitHubOrg` deployment parameter,
-which is `${{ values.github_org }}`. With that parameter empty there is no publishing.
 
 ### The quick way: one command and one click
 
@@ -217,7 +265,7 @@ what is already there before writing, so a repeat leaves one branch and one pull
 
 | ${{ values.agent_name }} says | The log's `publication` | What to do |
 | --- | --- | --- |
-| Publishing is not set up | (none) | Follow "Setting it up" |
+| Publishing is not set up | (none) | Follow "Setting up publishing" |
 | Only a finished session is published | `not_finished` | Finish the session first. An abandoned one is not published. |
 | Not a repository of the organisation | `bad_repository` | Give the repository's name alone, as GitHub spells it |
 | The path is not allowed, is a folder, or holds a file that is not a document of the same kind | `bad_path` | Give another path: a `.md` file, not under `.github` |

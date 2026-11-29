@@ -15,7 +15,6 @@ from strands.session import FileSessionManager
 from strands.tools.executors import SequentialToolExecutor
 
 import example
-from common.github import reading as github
 import loader
 import main
 import prompt as prompts
@@ -33,10 +32,13 @@ def context():
 
 @pytest.fixture
 def model(monkeypatch, test_skill):
-    """A scripted model, the tests' own skill, and an organisation to read repositories from."""
+    """A scripted model, the tests' own skill, a GitHub organisation, and no optional parts."""
     fake = FakeModel()
     monkeypatch.setattr(main, "_model", fake)
-    monkeypatch.setattr(github, "ORG", "ExampleOrg")
+    monkeypatch.setattr(main, "GITHUB_ORG", "ExampleOrg")
+    # These tests are of the agent without its optional parts, whichever the project
+    # has. Each part's own tests attach it.
+    monkeypatch.setattr(main, "EXTENSIONS", [])
     return fake
 
 
@@ -237,7 +239,7 @@ def test_starting_a_session_gives_the_skill_and_the_scope_tools_to_the_very_next
 
     assert reply["kind"] == "answer"
     first, second = model.calls
-    assert first["tools"] == ["start_session", "list_repository_files", "read_repository_file"]
+    assert first["tools"] == ["start_session"]
     assert "# SKILL:" not in first["system"]
     assert NO_SESSION in first["system"]
 
@@ -474,56 +476,6 @@ def test_two_messages_from_a_person_are_joined_and_none_is_lost():
     assert restored == [{"role": "user", "content": [{"text": "[From: Ana] one"}, {"text": "[From: Ben] two"}]}]
 
 
-# --- reading a repository -------------------------------------------------------
-
-
-def test_the_repository_tools_are_offered_and_only_its_name_and_a_count_are_logged(
-    model, context, records, remembered, monkeypatch
-):
-    from test_github import ORG, FakeGitHub
-
-    hub = FakeGitHub()
-    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG, github.AFTER_READING))
-
-    say(model,
-        [("list_repository_files", {"repository": "url-shortener"})],
-        [("read_repository_file", {"repository": "url-shortener", "path": "README.md"})],
-        "I have read it and will compare it with what you tell me.")
-    reply = main.invoke({"prompt": "our code is in url-shortener", "speakerName": "Ana Souza"}, context)
-
-    assert reply["kind"] == "answer"
-    assert {"list_repository_files", "read_repository_file"} <= set(model.calls[0]["tools"])
-    assert "hold_finding" not in model.calls[0]["tools"]  # a finding belongs to a session
-    last = records.json[-1]
-    assert last["repository"] == "url-shortener" and last["repositoryFilesRead"] == 1
-    assert last["toolCalls"] == 2
-    logged = "\n".join(records.lines)
-    assert "README" not in logged and "flamingo" not in logged
-
-
-def test_a_repository_named_only_by_the_model_is_not_read(model, context, remembered, monkeypatch):
-    from test_github import ORG, FakeGitHub
-
-    hub = FakeGitHub()
-    monkeypatch.setattr(github.Repositories.__init__, "__defaults__", (hub, ORG, github.AFTER_READING))
-
-    say(model, [("list_repository_files", {"repository": "url-shortener"})], "I could not read it.")
-    main.invoke({"prompt": "can you look at our code?", "speakerName": "Ana Souza"}, context)
-
-    assert hub.asked == []
-    result = model.calls[-1]["messages"][-1]["content"][0]["toolResult"]["content"][0]["text"]
-    assert "No participant has named that repository" in result
-
-
-def test_without_an_organisation_no_repository_tool_is_offered(model, context, monkeypatch):
-    monkeypatch.setattr(github, "ORG", "")
-    reply = start(model, context)
-
-    assert reply["kind"] == "answer"
-    assert model.calls[0]["tools"] == ["start_session"]
-    assert not {"list_repository_files", "read_repository_file", "hold_finding"} & set(model.calls[1]["tools"])
-
-
 def test_a_session_of_a_skill_the_agent_no_longer_has_counts_as_none(model, context, remembered, monkeypatch):
     start(model, context)
     monkeypatch.setattr(loader, "SKILLS", {})
@@ -554,14 +506,14 @@ def test_a_tool_of_the_agent_s_own_is_offered_with_and_without_a_session(model, 
 
 
 class FakePart:
-    """An optional part, as main.py expects one: a module with attach(turn, org)."""
+    """An optional part, as main.py expects one: a module with attach(turn, org, person_texts)."""
 
     def __init__(self):
         self.attached = []
 
-    def attach(self, turn, org):
+    def attach(self, turn, org, person_texts):
         part = self
-        self.attached.append((turn, org))
+        self.attached.append((turn, org, person_texts))
 
         class Attached:
             guide = "## The extra\n\nHow to do the extra."
@@ -599,6 +551,7 @@ def test_an_optional_part_is_attached_to_each_request_and_adds_what_it_has(model
     assert "The extra is ready." not in model.calls[-1]["system"]
     assert all("do_the_extra" not in call["tools"] for call in model.calls)
     assert part.attached[0][1] == "ExampleOrg"
+    assert "let's review the login service" in part.attached[0][2]()
     assert records.json[-1]["extra"] == "done"
 
     say(model, [("request_change", {"action": "finish"})], "About to post.")
@@ -627,3 +580,31 @@ def test_an_optional_part_that_is_broken_stops_the_agent_starting(monkeypatch, t
     monkeypatch.setattr(main, "OPTIONAL_PARTS", ("broken_part",))
     with pytest.raises(ModuleNotFoundError, match="something_that_is_not_installed"):
         main._optional_parts()
+
+
+def test_tool_calls_an_optional_part_counted_itself_are_added_to_the_log(model, context, records, monkeypatch):
+    class Counting:
+        guide = ""
+        tool_calls = 3
+
+        def lines(self, record):
+            return []
+
+        def tools(self):
+            return {}
+
+        def offered(self, record):
+            return ()
+
+        def log(self):
+            return {}
+
+    class Module:
+        @staticmethod
+        def attach(turn, org, person_texts):
+            return Counting()
+
+    monkeypatch.setattr(main, "EXTENSIONS", [Module])
+    say(model, "Hello.")
+    main.invoke({"prompt": "hi"}, context)
+    assert records.json[-1]["toolCalls"] == 3

@@ -20,8 +20,8 @@ The agent writes one JSON record per request:
 | `skill`, `stage` | The skill in use and the stage of the session, when there is one. |
 | `toolCalls` | How many tools the model called. Not which, and not with what. |
 | `documents` | How many documents were attached to the reply. |
+{%- if values.enable_github %}
 | `repository`, `repositoryFilesRead` | When a repository was read: its name, and how many files. No path. |
-{%- if values.enable_github_publishing %}
 | `publication`, `publicationRepository`, `publicationPullRequest` | When publishing to GitHub was tried: how it ended, the repository's name, and the pull request's number. No path and no title. |
 {%- endif %}
 | `errorType` | Exception class name, for `error` only. A stack trace follows in a separate log line. |

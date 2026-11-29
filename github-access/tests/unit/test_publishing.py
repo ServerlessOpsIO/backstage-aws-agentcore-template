@@ -8,7 +8,6 @@ tests/unit/session/test_publishing_tools.py and the steps in tests/unit/test_pub
 import pytest
 
 import example
-from common.github import reading as github
 import main
 import prompt
 import publishing
@@ -350,7 +349,7 @@ def test_with_publishing_off_nothing_about_it_is_offered_and_the_model_is_told(r
 
 def test_without_an_organisation_there_is_no_publishing(remembered, model, context, monkeypatch):
     monkeypatch.setattr(main, "EXTENSIONS", [publishing])
-    monkeypatch.setattr(github, "ORG", "")
+    monkeypatch.setattr(main, "GITHUB_ORG", "")
     monkeypatch.setattr(github_app, "set_up", lambda: True)
     monkeypatch.setattr(github_app, "app", lambda org: pytest.fail("the app must not be made"))
     finish_session(model, context)

@@ -21,7 +21,7 @@ and webhook secret, which the agent does not use, are thrown away.
 
 prints the manifest and does nothing else.
 
-See docs/handbook/11-publishing-to-github.md. The flow is GitHub's "registering
+See docs/handbook/11-github.md. The flow is GitHub's "registering
 a GitHub App from a manifest".
 
 Exit codes: 0 done, 1 failed, 2 wrong usage.
@@ -228,7 +228,7 @@ def store(app, repository, gh=gh):
         raise SetupError(
             f"The app was created, but its key could not be stored as {KEY_SECRET}. The key has "
             "been thrown away. On the app's page, delete that key and generate a new one, and "
-            "store it as the handbook says: docs/handbook/11-publishing-to-github.md.")
+            "store it as the handbook says: docs/handbook/11-github.md.")
     if not gh(["variable", "set", CLIENT_ID_VARIABLE, *repository], app["client_id"]):
         raise SetupError(
             f"The key is stored, but the client ID could not be stored as {CLIENT_ID_VARIABLE}. "

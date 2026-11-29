@@ -85,13 +85,13 @@ Parameters:
     MinValue: 3
     MaxValue: 365
     Default: ${{ values.memory_expiry_days }}
+{%- if values.enable_github %}
 
   GitHubOrg:
     Type: String
     Description: "The GitHub organisation whose public repositories the agent may read. Empty: it reads none"
     AllowedPattern: '^([A-Za-z0-9][A-Za-z0-9-]{0,38})?$'
     Default: ${{ values.github_org }}
-{%- if values.enable_github_publishing %}
 
   # The agent's own GitHub App, which it publishes as. With either of these two
   # empty, publishing is off: no secret is made and the agent does not offer it.
@@ -135,14 +135,14 @@ Parameters:
     Default: ""
     Description: "The Slack app's bot token. Only used by the stack deployed from main."
 {%- endif %}
-{%- if values.enable_github_publishing or values.enable_slack_app %}
+{%- if values.enable_github or values.enable_slack_app %}
 
 
 Conditions:
 {%- endif %}
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
   # The agent can publish only when it has been given both the app's client ID
-  # and its key. See docs/handbook/11-publishing-to-github.md.
+  # and its key. See docs/handbook/11-github.md.
   PublishToGitHub: !And
     - !Not [!Equals [!Ref GitHubAppClientId, '']]
     - !Not [!Equals [!Ref GitHubAppPrivateKey, '']]
@@ -282,7 +282,7 @@ Resources:
                   - bedrock-agentcore:DeleteEvent
                   - bedrock-agentcore:ListSessions
                 Resource: !GetAtt AgentMemory.MemoryArn
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
               # The agent may read one secret, the key of its GitHub App, and
               # only where publishing is set up. It may read no other.
               - !If
@@ -319,8 +319,8 @@ Resources:
         MAX_PROMPT_CHARS: !Ref MaxPromptChars
         LOG_LEVEL: !Ref LogLevel
         MEMORY_ID: !GetAtt AgentMemory.MemoryId
+{%- if values.enable_github %}
         GITHUB_ORG: !Ref GitHubOrg
-{%- if values.enable_github_publishing %}
         # Both are absent where publishing is off, and the agent then offers none.
         GITHUB_APP_CLIENT_ID: !If [PublishToGitHub, !Ref GitHubAppClientId, !Ref AWS::NoValue]
         GITHUB_APP_KEY_SECRET_ARN: !If [PublishToGitHub, !Ref GitHubAppKeyStore, !Ref AWS::NoValue]
@@ -343,7 +343,7 @@ Resources:
       Name: !Join ['_', !Split ['-', !Sub '${Component}_${CodeBranch}']]
       Description: 'Conversation memory for ${{ values.component_name }}'
       EventExpiryDuration: !Ref MemoryEventExpiryDays
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
 
   # The key of the agent's GitHub App, readable only by the agent. Its value is
   # whatever the last deployment was given: to replace it, change the GitHub

@@ -37,7 +37,7 @@ python_version = "${{ values.python_version }}"
 test = "pytest -vv tests"
 test-unit = "pytest -vv tests/unit"
 play-session = "python scripts/play_session.py"
-{%- if values.enable_github_publishing %}
+{%- if values.enable_github %}
 github-app = "python scripts/github_app_setup.py"
 {%- endif %}
 {%- if values.enable_slack_app %}

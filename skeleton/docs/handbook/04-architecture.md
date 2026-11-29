@@ -7,6 +7,9 @@
 | `AgentRuntime` | `AWS::BedrockAgentCore::Runtime` | Runs the agent's container image. HTTP protocol, public network mode, IAM authorization. |
 | `AgentExecutionRole` | `AWS::IAM::Role` | What the agent may do: write its logs, traces and metrics, pull its image and invoke its model. |
 | `AgentMemory` | `AWS::BedrockAgentCore::Memory` | Keeps each conversation's messages and its session record, so the agent can continue a session. |
+{%- if values.enable_github_publishing %}
+| `GitHubAppKeyStore` | `AWS::SecretsManager::Secret` | The private key of the agent's GitHub App, readable only by the agent. Exists only once publishing is set up. |
+{%- endif %}
 {%- if values.enable_slack_app %}
 
 The stack deployed from `main` also has the Slack receiving service, once the Slack app's
@@ -51,6 +54,11 @@ src/agent/            # The code that ships in the image
 │   ├── summary.py    # The record as text for the model
 │   └── render.py     # The written document and the facilitator's notes
 ├── github.py         # Reads files from public repositories of one organisation
+{%- if values.enable_github_publishing %}
+├── publishing.py     # Publishing to GitHub: its tools, and what the model is told
+├── publishing.md     # How to offer and carry out a publication
+├── publish.py        # The branch, the path and the words of a pull request
+{%- endif %}
 └── Dockerfile        # arm64 image, non-root user, port 8080
 data/sessions/        # Fixed sessions to play against the deployed agent
 {%- if values.enable_slack_app %}
@@ -58,7 +66,8 @@ src/handlers/         # The Lambda functions of the Slack receiving service
 ├── ReceiveSlackEvent/    # function.py and the requirements.txt packaged with it
 ├── AnswerSlackMessage/
 └── CleanUpSlackMessage/
-src/common/           # Code the three functions share, packaged with each
+src/common/           # Code the three functions share, packaged with each, and the
+                      # GitHub client, which is copied into the agent's image
 data/handlers/        # Sample events and schemas for the functions
 openapi.yaml          # The one route of the public address
 slack/                # The Slack app's definition
@@ -66,7 +75,12 @@ scripts/slack_app/    # The program that applies the definition to Slack
 Pipfile               # Dependencies: the agent's in [packages]; test tools and what the
                       # functions import in [dev-packages]
 {%- else %}
+src/common/           # The GitHub client, which is copied into the agent's image
 Pipfile               # Dependencies: runtime in [packages], test tools in [dev-packages]
+{%- endif %}
+{%- if values.enable_github_publishing %}
+github/manifest.json  # The agent's GitHub App: its name and its three permissions
+scripts/github_app_setup.py  # Creates the app and stores its client ID and key
 {%- endif %}
 Pipfile.lock          # Exact versions that CI and the image install
 .dockerignore         # Limits the Docker build context to the Pipfile and src/agent/

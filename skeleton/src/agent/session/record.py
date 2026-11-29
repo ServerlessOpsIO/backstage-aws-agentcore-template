@@ -145,6 +145,11 @@ class Record:
         return not self.in_progress
 
     @property
+    def finished(self):
+        """Whether the session ended by being finished, and not by being abandoned."""
+        return self.data["status"] == FINISHED
+
+    @property
     def notes_posted(self):
         return self.data["notesPostedOnTurn"] is not None
 

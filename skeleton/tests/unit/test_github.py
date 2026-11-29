@@ -7,6 +7,7 @@ import pytest
 
 import example
 import github
+from common.github import public
 from github import Repositories, named_in
 from session import record as rec
 from session.record import Record
@@ -307,13 +308,13 @@ def test_fetch_gives_up_after_ten_seconds_and_follows_no_redirect(monkeypatch):
         seen["handlers"] = handlers
         return Opener()
 
-    monkeypatch.setattr(github.urllib.request, "build_opener", build_opener)
+    monkeypatch.setattr(public.urllib.request, "build_opener", build_opener)
     with pytest.raises(github.Unreadable) as raised:
         github.fetch("https://api.github.com/repos/x/y")
     assert raised.value.reason == "unavailable"
     assert seen["timeout"] == 10 and seen["agent"] == "agentcore-agent"
-    assert seen["handlers"] == (github._NoRedirect,)
-    assert github._NoRedirect().redirect_request(None, None, 301, "Moved", {}, "https://elsewhere") is None
+    assert seen["handlers"] == (public._NoRedirect,)
+    assert public._NoRedirect().redirect_request(None, None, 301, "Moved", {}, "https://elsewhere") is None
 
 
 # --- findings -----------------------------------------------------------------

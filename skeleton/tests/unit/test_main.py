@@ -548,3 +548,82 @@ def test_a_tool_of_the_agent_s_own_is_offered_with_and_without_a_session(model, 
     assert all("tell_the_time" in call["tools"] for call in model.calls)
     result = model.calls[1]["messages"][-1]["content"][0]["toolResult"]["content"][0]["text"]
     assert result == "It is noon in Lisbon."
+
+
+# --- optional parts of the agent ------------------------------------------------
+
+
+class FakePart:
+    """An optional part, as main.py expects one: a module with attach(turn, org)."""
+
+    def __init__(self):
+        self.attached = []
+
+    def attach(self, turn, org):
+        part = self
+        self.attached.append((turn, org))
+
+        class Attached:
+            guide = "## The extra\n\nHow to do the extra."
+
+            def lines(self, record):
+                return ["The extra is ready."] if record is not None and record.finished else []
+
+            def tools(self):
+                return {"do_the_extra": part.do_the_extra}
+
+            def offered(self, record):
+                return ("do_the_extra",) if record is not None and record.finished else ()
+
+            def log(self):
+                return {"extra": "done"}
+
+        turn.after_finish.append(lambda session: "Then offer the extra.")
+        return Attached()
+
+    def do_the_extra(self, what: str) -> str:
+        """Do the extra.
+
+        Args:
+            what: What to do.
+        """
+        return f"Did {what}."
+
+
+def test_an_optional_part_is_attached_to_each_request_and_adds_what_it_has(model, context, remembered,
+                                                                          records, monkeypatch):
+    part = FakePart()
+    monkeypatch.setattr(main, "EXTENSIONS", [part])
+    start(model, context)
+    assert "## The extra" in model.calls[0]["system"]
+    assert "The extra is ready." not in model.calls[-1]["system"]
+    assert all("do_the_extra" not in call["tools"] for call in model.calls)
+    assert part.attached[0][1] == "ExampleOrg"
+    assert records.json[-1]["extra"] == "done"
+
+    say(model, [("request_change", {"action": "finish"})], "About to post.")
+    main.invoke({"prompt": "finish please", "speakerName": "Ana Souza"}, context)
+    say(model, [("resolve_change", {"confirmed": True})], [("do_the_extra", {"what": "it"})], "Done.")
+    main.invoke({"prompt": "yes", "speakerName": "Ana Souza"}, context)
+
+    answers = [block["toolResult"]["content"][0]["text"]
+               for call in model.calls for message in call["messages"]
+               for block in message["content"] if "toolResult" in block]
+    assert any(answer.endswith("Then offer the extra.") for answer in answers)
+    assert "Did it." in answers
+    assert "do_the_extra" in model.calls[-1]["tools"]
+    assert "The extra is ready." in model.calls[-1]["system"]
+    assert len(part.attached) == 3
+
+
+def test_an_optional_part_that_is_not_in_the_project_is_not_missed(monkeypatch):
+    monkeypatch.setattr(main, "OPTIONAL_PARTS", ("a_part_nobody_wrote",))
+    assert main._optional_parts() == []
+
+
+def test_an_optional_part_that_is_broken_stops_the_agent_starting(monkeypatch, tmp_path):
+    (tmp_path / "broken_part.py").write_text("import something_that_is_not_installed\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(main, "OPTIONAL_PARTS", ("broken_part",))
+    with pytest.raises(ModuleNotFoundError, match="something_that_is_not_installed"):
+        main._optional_parts()

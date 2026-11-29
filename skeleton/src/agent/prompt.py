@@ -49,15 +49,23 @@ def _skills_section(skills):
     return "\n".join(lines)
 
 
-def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end=False, skills=None):
+def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end=False, skills=None,
+                        extensions=()):
     """Return the system prompt for the record as it stands.
 
     A pure function of its arguments, so that it can be called before every
     model call and always match the record.
+
+    extensions are the optional parts of the agent in use for this request (see
+    main.EXTENSIONS). Each may add lines to what is said of the session, and a
+    section to the guide.
     """
     skills = loader.SKILLS if skills is None else skills
-    parts = ["# SESSION RECORD\n\n" + summarise(record, repositories, thread_ends_at, warn_end)]
-    parts.append("# LEADING A SESSION\n\n" + GUIDE)
+    told = [summarise(record, repositories, thread_ends_at, warn_end)]
+    told += [line for extension in extensions for line in extension.lines(record)]
+    parts = ["# SESSION RECORD\n\n" + "\n".join(told)]
+    guides = [GUIDE] + [extension.guide for extension in extensions if extension.guide]
+    parts.append("# LEADING A SESSION\n\n" + "\n\n".join(guides))
     skill = skills.get(record["skill"]) if record else None
     if skill:
         parts.append(f"# SKILL: {skill.name}\n\n{skill.instructions}")

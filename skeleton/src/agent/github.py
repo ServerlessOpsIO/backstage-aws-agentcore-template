@@ -24,26 +24,22 @@ Nothing here logs a path, a file's content or what a tool was given.
 import json
 import os
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
 
+from common.github import public
+from common.github.public import API, RAW, Unreadable, fetch  # noqa: F401
 from session import record as rec
 from session.record import Refused
 from session.tools import _answers
 
 ORG = os.environ.get("GITHUB_ORG") or ""
-API = "https://api.github.com"
-RAW = "https://raw.githubusercontent.com"
-USER_AGENT = "agentcore-agent"
-
+# A repository's name, as GitHub allows it.
 NAME = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 MAX_PATHS = 2000
 MAX_PATHS_SHOWN = 300
 MAX_FILE_CHARS = 30000
 MAX_FILES_PER_REQUEST = 8
 MAX_FILES_PER_SESSION = 30
-TIMEOUT_SECONDS = 10
 
 CARRY_ON = "Say plainly that it could not be read, and carry on from the conversation."
 REASONS = {
@@ -73,66 +69,9 @@ _FIRST = (
 )
 
 
-class Unreadable(Exception):
-    """GitHub would not give what was asked for. The reason is a key of REASONS."""
-
-    def __init__(self, reason):
-        super().__init__(reason)
-        self.reason = reason
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-def fetch(url):
-    """GET a URL without a credential and without following redirects.
-
-    Returns (status, headers, body). Raises Unreadable when there is no answer.
-    """
-    request = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT, "Accept": "application/vnd.github+json",
-    })
-    opener = urllib.request.build_opener(_NoRedirect)
-    try:
-        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
-            return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read()
-    except urllib.error.HTTPError as error:
-        return error.code, {k.lower(): v for k, v in (error.headers or {}).items()}, b""
-    except Exception:
-        raise Unreadable("unavailable") from None
-
-
-def _check(status, headers):
-    """Raise Unreadable unless GitHub answered 200."""
-    if status == 200:
-        return
-    if status in (301, 302, 307, 308):
-        raise Unreadable("moved")
-    if status == 429 or (status == 403 and headers.get("x-ratelimit-remaining") == "0"):
-        raise Unreadable("rate_limited")
-    if status == 404:
-        raise Unreadable("not_found")
-    raise Unreadable("unavailable")
-
-
 def named_in(name, texts, org=ORG):
-    """Say whether a person named the repository in any of the texts.
-
-    The name must stand as a whole name: not inside a longer one. A name given
-    with an owner counts only when the owner is the organisation.
-    """
-    pattern = re.compile(
-        r"(?<![A-Za-z0-9._-])" + re.escape(name) + r"(?:\.git)?(?![A-Za-z0-9_-])(?!\.[A-Za-z0-9])",
-        re.IGNORECASE,
-    )
-    for text in texts:
-        for match in pattern.finditer(text or ""):
-            owner = re.search(r"([A-Za-z0-9._-]+)/$", text[:match.start()])
-            if owner is None or owner.group(1).lower() == org.lower():
-                return True
-    return False
+    """Say whether a person named the repository in any of the texts."""
+    return public.named_in(name, texts, org)
 
 
 def _priority(path):
@@ -165,7 +104,7 @@ class Repositories:
 
     def _json(self, url):
         status, headers, body = self.fetch(url)
-        _check(status, headers)
+        public.check(status, headers)
         try:
             return json.loads(body)
         except ValueError:
@@ -275,7 +214,7 @@ class Repositories:
                         urllib.parse.quote(path, safe="/")])
         try:
             status, headers, body = self.fetch(url)
-            _check(status, headers)
+            public.check(status, headers)
         except Unreadable as problem:
             return self._could_not(entry, repositories, problem.reason)
         if b"\x00" in body[:8000]:

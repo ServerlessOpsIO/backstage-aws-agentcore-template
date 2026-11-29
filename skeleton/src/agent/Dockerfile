@@ -17,6 +17,9 @@ RUN pip install --no-cache-dir pipenv \
     && rm -rf /root/.cache Pipfile Pipfile.lock
 
 COPY src/agent/ .
+# The agent uses the GitHub client in the common module. The package is copied
+# beside the agent, not installed.
+COPY src/common/common/ ./common/
 
 RUN useradd --create-home --uid 1000 agent
 USER agent

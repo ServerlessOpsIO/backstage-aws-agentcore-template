@@ -40,6 +40,18 @@ records. See [Guided sessions](10-guided-sessions.md).
 - The agent can read files from public repositories of one GitHub organisation, once a
   person has named one.
 - A command plays a fixed session against the deployed agent and checks the result.
+{%- if values.enable_github_publishing %}
+
+## Publishing to GitHub
+
+- When a session finishes, the agent offers to open a pull request that adds the
+  session's document to a repository of the `${{ values.github_org }}` organisation.
+- It acts as a GitHub App of its own. It only opens pull requests and adds to its own. It
+  never writes to a default branch and never merges, closes or deletes.
+- It writes nothing until a person agrees, and warns first when the repository is public.
+- Off until the app is created and installed. See
+  [Publishing to GitHub](11-publishing-to-github.md).
+{%- endif %}
 
 ## Hosting
 

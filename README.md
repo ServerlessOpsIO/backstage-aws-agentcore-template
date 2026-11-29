@@ -45,6 +45,9 @@ as Markdown and one YAML file.
     branches, applies it on `main`, reapplies it daily and creates the app when started by hand
   - a receiving service that passes Slack messages to the agent and posts its replies: an API
     Gateway address, three Lambda functions, two SQS queues and two Secrets Manager secrets
+- Optionally, publishing to GitHub: when a session finishes, the agent offers to open a pull
+  request that adds the session's document to a repository. It acts as a GitHub App of its
+  own, created from a manifest in the repository by one command
 - Optionally, Spec Kit initialized for Claude, Copilot or Codex
 
 ## Repository layout
@@ -59,7 +62,21 @@ as Markdown and one YAML file.
   replaces the skeleton's, adding the development packages the Slack code needs. Regenerate
   both lock files together when a dependency changes.
 
-Files under `skeleton/`, `pipeline/` and `slack-app/` are rendered by the scaffolder, so `${{ values.* }}`
+- `github-publish/`: publishing to GitHub, copied over the project only when that option is
+  selected: the code that publishes, the manifest of the agent's GitHub App, the command that
+  creates the app, their tests and a handbook page. Its resources are in
+  `skeleton/template.yaml`, inside `{% if values.enable_github_publishing %}`.
+
+  The skeleton's session engine knows nothing of publishing. `skeleton/src/agent/main.py`
+  looks for optional parts by name (`OPTIONAL_PARTS`) and attaches the ones it finds to each
+  request; `github-publish/src/agent/publishing.py` is one. A further optional capability is
+  added the same way: a module in an overlay, and its name in that list.
+
+  Two runtime packages that only publishing imports, `pyjwt` and `cryptography`, are declared
+  in every project's `Pipfile`. Both are in the image anyway, brought in by other packages,
+  and declaring them always keeps the template to two lock files.
+
+Files under `skeleton/`, `pipeline/`, `slack-app/` and `github-publish/` are rendered by the scaffolder, so `${{ values.* }}`
 and `{% ... %}` are template syntax. GitHub Actions expressions in the workflows are wrapped in
 `{% raw %}`.
 
@@ -71,10 +88,12 @@ The template asks for:
 - the agent's name and role, its Bedrock model, the Python version, and how long conversations
   are remembered
 - whether to add a Slack front end, and the app's name, description, workspace and hostname
+- whether the agent may publish to GitHub, and its GitHub App's name and description
 - whether to initialize Spec Kit, and for which coding agent
 - whether to launch a Copilot cloud agent task
 
-It then fetches the catalog entities, copies the skeleton, the pipeline and the Slack files, initializes Spec
+It then fetches the catalog entities, copies the skeleton, the pipeline, the Slack files and the
+GitHub publishing files, initializes Spec
 Kit, publishes the repository, registers the component and launches the Copilot task.
 
 ## Requirements
@@ -93,6 +112,10 @@ Kit, publishes the repository, registers the component and launches the Copilot 
   - a Route 53 hosted zone for the hostname in the deployment account, with its ID in the
     Parameter Store parameter `/org/dns/ZoneId`
 
+- For publishing to GitHub: an owner of the GitHub organisation, who creates the agent's
+  GitHub App after the project is generated and installs it on chosen repositories. The
+  generated handbook lists the steps
+
 ## Origin
 
 The generated project generalizes [Bill-GN](https://github.com/ServerlessOpsIO/Bill-GN), using
@@ -107,6 +130,11 @@ leading any session is in one shared guide. Three things feature 008 does are le
 because a session file cannot express them: a rating worked out from a table, a table of
 which combinations have been covered, and a diagram drawn from the entries. A project that
 needs one adds it in `src/agent/session/record.py` and `render.py`.
+
+Publishing to GitHub generalizes `engineering-agents` feature 009. There the agent has one
+branch and one path in a repository, for one threat model. Here each document has a branch
+and a path of its own, made from the skill's `document.filename` and from what the session
+is about, so that one agent can publish many documents to one repository.
 
 ## Changing the template
 

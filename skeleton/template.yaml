@@ -91,6 +91,25 @@ Parameters:
     Description: "The GitHub organisation whose public repositories the agent may read. Empty: it reads none"
     AllowedPattern: '^([A-Za-z0-9][A-Za-z0-9-]{0,38})?$'
     Default: ${{ values.github_org }}
+{%- if values.enable_github_publishing %}
+
+  # The agent's own GitHub App, which it publishes as. With either of these two
+  # empty, publishing is off: no secret is made and the agent does not offer it.
+  GitHubAppClientId:
+    Type: String
+    Description: "The client ID of the agent's GitHub App. Not a secret. Empty turns publishing off."
+    AllowedPattern: '^[A-Za-z0-9._-]{0,64}$'
+    Default: ''
+
+  # The app's private key, base64-encoded on one line, from the GitHub secret
+  # X_GITHUB_APP_PRIVATE_KEY_B64. NoEcho keeps it out of CloudFormation's console and
+  # API output. It is used once, to fill the Secrets Manager secret below.
+  GitHubAppPrivateKey:
+    Type: String
+    NoEcho: true
+    Description: "The private key of the agent's GitHub App, base64 on one line. Empty turns publishing off."
+    Default: ''
+{%- endif %}
 {%- if values.enable_slack_app %}
 
   Hostname:
@@ -115,9 +134,20 @@ Parameters:
     NoEcho: true
     Default: ""
     Description: "The Slack app's bot token. Only used by the stack deployed from main."
+{%- endif %}
+{%- if values.enable_github_publishing or values.enable_slack_app %}
 
 
 Conditions:
+{%- endif %}
+{%- if values.enable_github_publishing %}
+  # The agent can publish only when it has been given both the app's client ID
+  # and its key. See docs/handbook/11-publishing-to-github.md.
+  PublishToGitHub: !And
+    - !Not [!Equals [!Ref GitHubAppClientId, '']]
+    - !Not [!Equals [!Ref GitHubAppPrivateKey, '']]
+{%- endif %}
+{%- if values.enable_slack_app %}
   # Only the stack deployed from main receives Slack's events, and only once
   # both Slack secrets exist. A branch stack, and a main stack deployed before
   # the Slack app was created, has the agent and none of the Slack receiving
@@ -252,6 +282,17 @@ Resources:
                   - bedrock-agentcore:DeleteEvent
                   - bedrock-agentcore:ListSessions
                 Resource: !GetAtt AgentMemory.MemoryArn
+{%- if values.enable_github_publishing %}
+              # The agent may read one secret, the key of its GitHub App, and
+              # only where publishing is set up. It may read no other.
+              - !If
+                - PublishToGitHub
+                - Sid: GitHubAppKey
+                  Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref GitHubAppKeyStore
+                - !Ref AWS::NoValue
+{%- endif %}
 
   # Runtime and memory names allow only letters, digits and underscores, with a
   # 48 character limit, so hyphens in the component and branch slugs become
@@ -279,6 +320,11 @@ Resources:
         LOG_LEVEL: !Ref LogLevel
         MEMORY_ID: !GetAtt AgentMemory.MemoryId
         GITHUB_ORG: !Ref GitHubOrg
+{%- if values.enable_github_publishing %}
+        # Both are absent where publishing is off, and the agent then offers none.
+        GITHUB_APP_CLIENT_ID: !If [PublishToGitHub, !Ref GitHubAppClientId, !Ref AWS::NoValue]
+        GITHUB_APP_KEY_SECRET_ARN: !If [PublishToGitHub, !Ref GitHubAppKeyStore, !Ref AWS::NoValue]
+{%- endif %}
         # Keep what people write out of traces. Strands puts the content of every
         # model call and tool call on its spans unless told not to: an empty list
         # here makes it write [REDACTED] for messages, replies, the system prompt,
@@ -297,6 +343,18 @@ Resources:
       Name: !Join ['_', !Split ['-', !Sub '${Component}_${CodeBranch}']]
       Description: 'Conversation memory for ${{ values.component_name }}'
       EventExpiryDuration: !Ref MemoryEventExpiryDays
+{%- if values.enable_github_publishing %}
+
+  # The key of the agent's GitHub App, readable only by the agent. Its value is
+  # whatever the last deployment was given: to replace it, change the GitHub
+  # secret and deploy again.
+  GitHubAppKeyStore:
+    Type: AWS::SecretsManager::Secret
+    Condition: PublishToGitHub
+    Properties:
+      Description: "Private key of the agent's GitHub App. Set by deployment from the GitHub secret X_GITHUB_APP_PRIVATE_KEY_B64."
+      SecretString: !Ref GitHubAppPrivateKey
+{%- endif %}
 {%- if values.enable_slack_app %}
 
 

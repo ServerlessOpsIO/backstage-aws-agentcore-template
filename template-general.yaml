@@ -289,6 +289,52 @@ spec:
                     It must be in the deployment account's hosted zone.
                   pattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
 
+    - title: GitHub publishing
+      required:
+        - enable_github_publishing
+      properties:
+        enable_github_publishing:
+          title: "Publish documents to GitHub?"
+          type: boolean
+          description: |
+            Let the agent offer, when a session finishes, to open a pull
+            request that adds the session's document to a repository of this
+            GitHub organization. The agent acts as a GitHub App of its own. It
+            only opens pull requests and adds to its own: it never writes to a
+            default branch and never merges. A person reviews and merges.
+
+            Publishing stays off until you create the app and install it on
+            chosen repositories, by following the setup in the project's
+            handbook.
+          default: false
+      dependencies:
+        enable_github_publishing:
+          oneOf:
+            - properties:
+                enable_github_publishing:
+                  const: false
+            - required:
+                - github_app_name
+                - github_app_description
+              properties:
+                enable_github_publishing:
+                  const: true
+                github_app_name:
+                  title: GitHub App name
+                  type: string
+                  description: |
+                    Name of the agent's GitHub App. It is shown on every pull
+                    request and commit the agent makes, and must be a name no
+                    one else on GitHub has taken.
+                  minLength: 1
+                  maxLength: 34
+                github_app_description:
+                  title: GitHub App description
+                  type: string
+                  description: Short description shown on the app's page on GitHub
+                  minLength: 1
+                  maxLength: 200
+
     - title: Spec Kit
       required:
         - initialize_speckit
@@ -529,6 +575,7 @@ spec:
           enable_slack_app: ${{ parameters.enable_slack_app }}
           slack_app_name: ${{ parameters.slack_app_name }}
           slack_hostname: ${{ parameters.slack_hostname }}
+          enable_github_publishing: ${{ parameters.enable_github_publishing }}
 
     - id: create-pipeline
       name: Create CI/CD pipeline
@@ -569,6 +616,25 @@ spec:
           slack_app_description: ${{ parameters.slack_app_description }}
           slack_workspace: ${{ parameters.slack_workspace }}
           slack_hostname: ${{ parameters.slack_hostname }}
+
+    # Adds publishing to GitHub: the code that publishes, which the agent finds
+    # by its name and uses when it is there; the manifest of the agent's GitHub
+    # App and the command that creates the app; their tests; and a handbook
+    # page. Publishing stays off until the app exists.
+    - id: create-github-publishing
+      if: ${{ parameters.enable_github_publishing }}
+      name: Add GitHub publishing
+      action: fetch:template
+      input:
+        url: ./github-publish
+        replace: true
+        values:
+          component_name: ${{ parameters.component_name }}
+          github_org: ${{ parameters.github_org }}
+          agent_name: ${{ parameters.agent_name }}
+          enable_slack_app: ${{ parameters.enable_slack_app }}
+          github_app_name: ${{ parameters.github_app_name }}
+          github_app_description: ${{ parameters.github_app_description }}
 
     - id: initialize-speckit
       if: ${{ parameters.initialize_speckit }}
@@ -641,6 +707,8 @@ spec:
         entityRef: ${{ steps.register.output.entityRef }}
       - title: Slack first-time setup
         url: ${{ steps.publish.output.remoteUrl + '/blob/main/docs/handbook/08-slack-app.md#first-time-setup' if parameters.enable_slack_app else nil }}
+      - title: GitHub publishing setup
+        url: ${{ steps.publish.output.remoteUrl + '/blob/main/docs/handbook/11-publishing-to-github.md#setting-it-up' if parameters.enable_github_publishing else nil }}
       - title: Launched agent task
         url: ${{ steps['launch-copilot-agent'].output.taskUrl if parameters.launch_copilot_agent else nil }}
       - title: Spec Kit constitution task

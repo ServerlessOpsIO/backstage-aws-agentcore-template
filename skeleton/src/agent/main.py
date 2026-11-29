@@ -11,6 +11,7 @@ logged.
 """
 
 import datetime
+import importlib
 import json
 import logging
 import os
@@ -62,6 +63,34 @@ ERROR_TEXT = "The agent could not produce a reply. Try again later."
 # and docstring become the tool's description, as with the Strands @tool
 # decorator. See docs/handbook/07-common-tasks.md.
 OWN_TOOLS = {}
+
+# Optional parts of the agent. Each is a module beside this one that is in the
+# project only when its option was chosen when the project was generated, so it
+# is used when it is there and not missed when it is not. A module has one
+# function, attach(turn, org), which returns an object with:
+#
+#   guide            a section added to how a session is led, or ""
+#   lines(record)    lines added to what the model is told of the session
+#   tools()          its tools, as {name: function}
+#   offered(record)  the names of those to offer for the record as it stands
+#   log()            fields for the request's log record: no text people wrote
+#
+# It may also add to turn.after_finish (see session/tools.py).
+OPTIONAL_PARTS = ("publishing",)
+
+
+def _optional_parts():
+    found = []
+    for name in OPTIONAL_PARTS:
+        try:
+            found.append(importlib.import_module(name))
+        except ModuleNotFoundError as missing:
+            if missing.name != name:
+                raise  # the part is here, and something it needs is not
+    return found
+
+
+EXTENSIONS = _optional_parts()
 
 UNKNOWN_SPEAKER = "Someone"
 NAME_CHARS = 80
@@ -236,15 +265,20 @@ def _answer(agent, payload, prompt, log, now):
 
     # Repositories are read only when the agent has been given an organisation to read from.
     repositories = github.Repositories(state, person_texts, loader.SKILLS)
+    extensions = [part.attach(turn, github.ORG) for part in EXTENSIONS]
     extra = dict(repositories.tools() if github.ORG else {}, **OWN_TOOLS)
+    for extension in extensions:
+        extra.update(extension.tools())
     tools = make_tools(turn, extra=extra)
 
     def before_model_call(event):
         current = rec.load(state, loader.SKILLS)
         agent.system_prompt = prompts.build_system_prompt(
-            current, rec.load_repositories(state), ends_text, warn_end
+            current, rec.load_repositories(state), ends_text, warn_end, extensions=extensions
         )
-        _sync_tools(agent, current_tools(turn, tools, current, always=tuple(OWN_TOOLS)))
+        always = tuple(OWN_TOOLS) + tuple(
+            name for extension in extensions for name in extension.offered(current))
+        _sync_tools(agent, current_tools(turn, tools, current, always=always))
 
     agent.hooks.add_callback(BeforeModelCallEvent, before_model_call)
     normalise(agent.messages)
@@ -271,6 +305,8 @@ def _answer(agent, payload, prompt, log, now):
         log["repository"] = repositories.repository
         log["repositoryFilesRead"] = repositories.files_this_request
     log["documents"] = len(turn.documents)
+    for extension in extensions:
+        log.update(extension.log())
     log["inputTokens"], log["outputTokens"] = _token_usage(result)
 
     if prompts.is_quiet(text):

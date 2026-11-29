@@ -150,3 +150,33 @@ def test_the_quiet_marker():
     assert prompt.is_quiet(" [[quiet]]\n")
     assert not prompt.is_quiet("[[quiet]] but also this")
     assert prompt.without_marker("[[quiet]] but also this") == "but also this"
+
+
+# --- optional parts of the agent ----------------------------------------------
+
+
+class Part:
+    guide = "## The extra\n\nHow to do the extra."
+
+    def lines(self, record):
+        return [] if record is None else [f"The extra is ready for {record['subject']}."]
+
+
+class QuietPart:
+    guide = ""
+
+    def lines(self, record):
+        return []
+
+
+def test_an_optional_part_adds_to_the_record_and_to_the_guide(session):
+    text = prompt.build_system_prompt(session, extensions=[Part(), QuietPart()])
+    assert "The extra is ready for Login service." in text
+    assert text.index("The extra is ready") < text.index("# LEADING A SESSION")
+    assert text.index("# LEADING A SESSION") < text.index("## The extra") < text.index("# SKILL:")
+    assert text.rstrip().endswith(prompt.PERSONA[-60:])
+
+
+def test_without_optional_parts_nothing_is_added(session):
+    assert prompt.build_system_prompt(session) == prompt.build_system_prompt(session, extensions=[])
+    assert "## The extra" not in prompt.build_system_prompt(session)

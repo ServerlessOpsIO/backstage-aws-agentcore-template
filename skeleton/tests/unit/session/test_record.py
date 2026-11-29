@@ -358,3 +358,17 @@ def test_messages_without_an_identifier_are_each_new(state, session):
         rec.save(state, current)
         rec.end_message(state)
     assert len(rec.load(state, example.SKILLS)["items"]) == 2
+
+
+def test_a_session_is_finished_only_when_it_ended_by_being_finished(session):
+    assert session.finished is False
+    session.request_change("abandon")
+    session.next_turn()
+    session.resolve_change(True)
+    assert session.ended and session.finished is False
+
+    other = new()
+    other.request_change("finish")
+    other.next_turn()
+    other.resolve_change(True)
+    assert other.finished is True

@@ -129,6 +129,11 @@ class Turn:
         self.agent_name = agent_name
         self.documents = []
         self.tool_calls = 0
+        # What an optional part of the agent adds (see main.EXTENSIONS). Each
+        # function in after_finish is given the record when a session is
+        # finished, and returns a sentence for the model that is added to the
+        # tool's answer.
+        self.after_finish = []
 
     # --- documents ------------------------------------------------------------
 
@@ -306,10 +311,13 @@ class Turn:
             return self._skipped(session)
         self._attach_documents(session, notes=True)
         word = "finished" if action == "finish" else "abandoned"
-        return (
+        said = (
             f"The session is {word}. The document and the facilitator's notes are attached "
             "to this reply as files. Say so in a sentence or two. Do not write them out."
         )
+        if action == "finish":
+            said = " ".join([said] + [more(session) for more in self.after_finish])
+        return said
 
     @_answers
     @_changes

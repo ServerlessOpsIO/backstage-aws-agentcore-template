@@ -23,10 +23,10 @@ from pathlib import Path
 import publish
 from common.github import app as github_app
 from common.github.app import Failed
-from session import record as rec
-from session import render
-from session.record import Refused
-from session.tools import _answers, _changes
+from common.session import record as rec
+from common.session import render
+from common.session.record import Refused
+from common.session.tools import _answers, _changes
 
 GUIDE = (Path(__file__).parent / "publishing.md").read_text(encoding="utf-8").strip()
 

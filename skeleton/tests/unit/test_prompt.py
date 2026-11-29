@@ -12,8 +12,8 @@ import pytest
 
 import example
 import prompt
-from session.record import Record
-from session.summary import NO_SESSION
+from common.session.record import Record
+from common.session.summary import NO_SESSION
 
 RULES = {
     "You are a facilitator": "You guide, inform and record.",

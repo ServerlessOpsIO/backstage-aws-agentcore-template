@@ -28,9 +28,9 @@ import urllib.parse
 
 from common.github import public
 from common.github.public import API, RAW, Unreadable, fetch  # noqa: F401
-from session import record as rec
-from session.record import Refused
-from session.tools import _answers
+from common.session import record as rec
+from common.session.record import Refused
+from common.session.tools import _answers
 
 ORG = os.environ.get("GITHUB_ORG") or ""
 # A repository's name, as GitHub allows it.

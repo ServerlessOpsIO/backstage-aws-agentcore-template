@@ -15,8 +15,8 @@ import pytest
 import example
 import loader
 import prompt
-from session import record as rec
-from session import tools
+from common.session import record as rec
+from common.session import tools
 
 SKILLS = sorted(loader.SKILLS)
 TOOL_NAME = re.compile(r"`((?:add|update)_[a-z0-9_]+)`")

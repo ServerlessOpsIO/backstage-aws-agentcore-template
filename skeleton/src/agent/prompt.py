@@ -3,7 +3,7 @@
 There are two kinds of instruction, kept apart. The persona, in persona.md,
 says who the agent is, how it speaks and the rules that always hold. A skill,
 under skills/, says what one kind of session is about. How any session is led
-is in session/guide.md, which every skill shares.
+is in common/session/guide.md, which every skill shares.
 
 The order matters: the model follows best what comes last, so the record comes
 first, the skill after the shared guide, and the persona's rules last.
@@ -13,12 +13,13 @@ import re
 from pathlib import Path
 
 import loader
-from session.summary import summarise
+from common.session import summary
+from common.session.summary import summarise
 
 PERSONA = (Path(__file__).parent / "persona.md").read_text(encoding="utf-8").strip()
 # How to lead a session of any skill: starting, moving between stages, hints,
 # notes, staying quiet and finishing. A skill adds what is particular to it.
-GUIDE = (Path(__file__).parent / "session" / "guide.md").read_text(encoding="utf-8").strip()
+GUIDE = (Path(summary.__file__).parent / "guide.md").read_text(encoding="utf-8").strip()
 
 
 def _name(persona):

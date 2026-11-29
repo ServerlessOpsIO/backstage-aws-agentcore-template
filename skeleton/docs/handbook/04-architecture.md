@@ -46,6 +46,13 @@ src/agent/            # The code that ships in the image
 ├── main.py           # Entry point: input checks, one request, logging, errors
 ├── prompt.py         # Builds what the model is told, before every call to it
 ├── loader.py         # Reads the skills when the agent starts
+{%- if values.enable_github_publishing %}
+├── publishing.py     # Publishing to GitHub: its tools, and what the model is told
+├── publishing.md     # How to offer and carry out a publication
+├── publish.py        # The branch, the path and the words of a pull request
+{%- endif %}
+└── Dockerfile        # arm64 image, non-root user, port 8080
+src/common/common/    # Code the agent shares{% if values.enable_slack_app %} with the Slack functions{% endif %}. Copied into the image.
 ├── session/          # The session engine. A new kind of session needs no change here.
 │   ├── guide.md      # How any session is led: stages, hints, notes, quiet, finishing
 │   ├── schema.py     # Reads a skill's session.yaml
@@ -53,21 +60,22 @@ src/agent/            # The code that ships in the image
 │   ├── tools.py      # The tools the model calls, some made from session.yaml
 │   ├── summary.py    # The record as text for the model
 │   └── render.py     # The written document and the facilitator's notes
-├── github.py         # Reads files from public repositories of one organisation
-{%- if values.enable_github_publishing %}
-├── publishing.py     # Publishing to GitHub: its tools, and what the model is told
-├── publishing.md     # How to offer and carry out a publication
-├── publish.py        # The branch, the path and the words of a pull request
+{%- if values.enable_slack_app %}
+├── slack/, model/, util/, agentcore.py  # What the Slack functions use, packaged with each
 {%- endif %}
-└── Dockerfile        # arm64 image, non-root user, port 8080
+└── github/
+    ├── public.py         # Reads GitHub with no credential
+{%- if values.enable_github_publishing %}
+    ├── app.py            # Acts on GitHub as the agent's own app
+    ├── pulls.py          # The steps of opening a pull request
+{%- endif %}
+    └── repositories.py   # The tools that read public repositories of one organisation
 data/sessions/        # Fixed sessions to play against the deployed agent
 {%- if values.enable_slack_app %}
 src/handlers/         # The Lambda functions of the Slack receiving service
 ├── ReceiveSlackEvent/    # function.py and the requirements.txt packaged with it
 ├── AnswerSlackMessage/
 └── CleanUpSlackMessage/
-src/common/           # Code the three functions share, packaged with each, and the
-                      # GitHub client, which is copied into the agent's image
 data/handlers/        # Sample events and schemas for the functions
 openapi.yaml          # The one route of the public address
 slack/                # The Slack app's definition
@@ -75,7 +83,6 @@ scripts/slack_app/    # The program that applies the definition to Slack
 Pipfile               # Dependencies: the agent's in [packages]; test tools and what the
                       # functions import in [dev-packages]
 {%- else %}
-src/common/           # The GitHub client, which is copied into the agent's image
 Pipfile               # Dependencies: runtime in [packages], test tools in [dev-packages]
 {%- endif %}
 {%- if values.enable_github_publishing %}

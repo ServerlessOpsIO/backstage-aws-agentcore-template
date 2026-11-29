@@ -15,13 +15,13 @@ from strands.session import FileSessionManager
 from strands.tools.executors import SequentialToolExecutor
 
 import example
-import github
+from common.github import repositories as github
 import loader
 import main
 import prompt as prompts
 from fake_model import FakeModel
-from session import record as rec
-from session.summary import END_WARNING, NO_SESSION
+from common.session import record as rec
+from common.session.summary import END_WARNING, NO_SESSION
 
 SESSION_ID = "session-0123456789-0123456789-0123456789"
 

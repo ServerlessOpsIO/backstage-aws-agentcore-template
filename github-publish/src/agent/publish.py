@@ -20,8 +20,8 @@ import re
 from common.github import pulls
 from common.github.app import Failed  # noqa: F401  (re-exported for callers)
 from common.github.pulls import ADDED, OPENED, UNCHANGED, repository_name  # noqa: F401
-from session import render
-from session import schema as sch
+from common.session import render
+from common.session import schema as sch
 
 SUBJECT_CHARS = 60
 SLUG_CHARS = 60

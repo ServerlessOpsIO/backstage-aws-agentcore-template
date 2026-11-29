@@ -11,7 +11,7 @@ Nothing in this module logs. The record holds what people said and their names.
 
 import copy
 
-from session import schema as sch
+from common.session import schema as sch
 
 STAGE_STATUSES = ("not_started", "in_progress", "complete", "skipped")
 

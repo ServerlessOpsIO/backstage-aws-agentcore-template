@@ -13,9 +13,9 @@ import publish
 import publishing
 from example import FakeState
 from fake_github import ERROR_TEXT, Clock, FakeGitHub, app_for
-from session import record as rec
-from session import render
-from session import tools
+from common.session import record as rec
+from common.session import render
+from common.session import tools
 from test_tools import load, next_message, turn_for
 
 BRANCH = "docs/review/login-service"

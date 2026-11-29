@@ -3,8 +3,8 @@
 import pytest
 
 import example
-from session import render
-from session.record import Record
+from common.session import render
+from common.session.record import Record
 
 ANA, BEN = "Ana Souza", "Ben Okafor"
 TODAY = "2026-11-23"

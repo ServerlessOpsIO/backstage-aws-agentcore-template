@@ -6,11 +6,11 @@ import logging
 import pytest
 
 import example
-import github
+from common.github import repositories as github
 from common.github import public
-from github import Repositories, named_in
-from session import record as rec
-from session.record import Record
+from common.github.repositories import Repositories, named_in
+from common.session import record as rec
+from common.session.record import Record
 
 ORG = "ExampleOrg"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -355,7 +355,7 @@ def test_a_finding_is_held_until_the_stage_named_for_it_is_complete(in_session, 
 
 
 def test_starting_a_session_keeps_the_entry_and_empties_what_was_read(listed, state):
-    from session.tools import Turn
+    from common.session.tools import Turn
     listed.read_repository_file("url-shortener", "README.md")
     Turn(state, "Ana Souza", example.SKILLS, today="2026-11-22").start_session(example.SKILL, "URL shortener")
     assert entry(state)["listed"] is True and entry(state)["filesRead"] == []

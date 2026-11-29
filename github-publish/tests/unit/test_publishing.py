@@ -8,15 +8,15 @@ tests/unit/session/test_publishing_tools.py and the steps in tests/unit/test_pub
 import pytest
 
 import example
-import github
+from common.github import repositories as github
 import main
 import prompt
 import publishing
 from common.github import app as github_app
 from fake_github import ERROR_TEXT, Clock, FakeGitHub, app_for, key_pem
-from session.record import Record, Refused
-from session import record as rec
-from session import tools
+from common.session.record import Record, Refused
+from common.session import record as rec
+from common.session import tools
 from test_main import (  # noqa: F401  (fixtures, and the helpers that drive a request)
     context, load, model, records, remembered, say, start,
 )

@@ -15,8 +15,8 @@ with yours.
 | The persona | `src/agent/persona.md` | Who the agent is, how it speaks, and five rules that hold in every conversation. No word about how to run a session. **Yours.** |
 | A skill | `src/agent/skills/<name>/` | What one kind of session is about: its stages, what the participants give in each, the questions to ask, and what the agent must leave to them. No word about who the agent is. **Yours.** |
 | A fixed session | `data/sessions/<name>.yaml` | A made-up conversation that exercises the skill, to play against the deployed agent. **Yours.** |
-| The shared guide | `src/agent/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
-| The session engine | `src/agent/session/*.py`, `main.py`, `prompt.py`, `loader.py` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
+| The shared guide | `src/common/common/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
+| The session engine | `src/common/common/session/`, and `main.py`, `prompt.py` and `loader.py` in `src/agent/` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
 
 ## What people talking to the agent need to know
 
@@ -86,7 +86,7 @@ to this kind of session:
 - What the agent may still explain.
 - What kind of example to give, and what kind never to give.
 
-Do not repeat what `src/agent/session/guide.md` already says. Where a skill and the guide
+Do not repeat what `src/common/common/session/guide.md` already says. Where a skill and the guide
 differ, the model is told the skill is right.
 
 ### The session file
@@ -166,7 +166,7 @@ stage is offered `update_<kind>` for those kinds even when it does not list them
 open questions. A `table` has a column for each field. A `list` gives each entry's first
 text and its other fields in brackets; `group_by` names a `choice` field to group a list
 by. The section of a stage that was skipped or never reached says so. The document's
-wording and order are fixed by `src/agent/session/render.py`; the model writes none of it.
+wording and order are fixed by `src/common/common/session/render.py`; the model writes none of it.
 
 ### `SOURCE.md`
 
@@ -199,7 +199,7 @@ fails if it does.
 
 If your agent should do some of the work itself, the rule "You do not do the
 participants' work" is the one to rewrite, with its test, and the same rule under "How to
-lead" in `src/agent/session/guide.md`.
+lead" in `src/common/common/session/guide.md`.
 
 ## What the model is told, and when
 
@@ -219,8 +219,8 @@ left to the model's memory. The agent keeps a **session record**: structured dat
 every entry, the stages, the participants and the agent's notes. It is kept in the
 agent's state, in AgentCore Memory, with the conversation.
 
-The model changes the record only by calling tools (`src/agent/session/tools.py`). Code in
-`src/agent/session/record.py` keeps the rules that can be counted, whatever the model was
+The model changes the record only by calling tools (`src/common/common/session/tools.py`). Code in
+`src/common/common/session/record.py` keeps the rules that can be counted, whatever the model was
 told:
 
 | Rule | Kept by |
@@ -256,7 +256,7 @@ can start again.
 
 ## Reading a repository
 
-`src/agent/github.py`. Every limit is in code.
+`src/common/common/github/repositories.py`. Every limit is in code.
 
 - Only public repositories of the organisation in the `GitHubOrg` setting. No tool takes
   an owner or a web address. With the setting empty, the tools are not offered.
@@ -348,9 +348,9 @@ Item 4 is the one that matters most: a model that does the work once will do it 
 | --- | --- | --- |
 | How long a session can be picked up again | `MemoryEventExpiryDays` days | `template.yaml` |
 | Messages the model is shown | The last 40 | Strands default |
-| Stages in a skill | 2 to 12 | `src/agent/session/schema.py` |
-| Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/agent/session/schema.py` |
-| Hints | One for each entry in each stage | `src/agent/session/record.py` |
-| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/agent/github.py` |
-| Repository paths listed | 2,000 | `src/agent/github.py` |
+| Stages in a skill | 2 to 12 | `src/common/common/session/schema.py` |
+| Kinds of entry in a skill, and fields in a kind | 20, and 12 | `src/common/common/session/schema.py` |
+| Hints | One for each entry in each stage | `src/common/common/session/record.py` |
+| Repository files | 30,000 characters each; 8 for a reply; 30 in a session | `src/common/common/github/repositories.py` |
+| Repository paths listed | 2,000 | `src/common/common/github/repositories.py` |
 | A person's name | 80 characters | `src/agent/main.py` |

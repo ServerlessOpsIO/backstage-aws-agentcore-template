@@ -61,7 +61,7 @@ participant gave one, a path. It writes no title, description, commit message or
 Publishing is an optional part of the agent. `src/agent/main.py` looks for a module named
 `publishing` when the agent starts and, finding it, attaches it to every request. The
 module adds its two tools, its section of the guide, a few lines about the session and
-the offer made at a finish. The session engine in `src/agent/session/` knows nothing of
+the offer made at a finish. The session engine in `src/common/common/session/` knows nothing of
 publishing. To take publishing out of a project, delete `src/agent/publishing.py`,
 `publishing.md` and `publish.py`, the two files under `src/common/common/github/` that only
 they use (`app.py` and `pulls.py`), their tests, and the publishing resources in

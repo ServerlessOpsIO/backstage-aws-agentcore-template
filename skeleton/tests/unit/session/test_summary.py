@@ -3,8 +3,8 @@
 import pytest
 
 import example
-from session.record import Record
-from session.summary import END_WARNING, NO_SESSION, NOTES_RULE, summarise
+from common.session.record import Record
+from common.session.summary import END_WARNING, NO_SESSION, NOTES_RULE, summarise
 
 ANA, BEN = "Ana Souza", "Ben Okafor"
 

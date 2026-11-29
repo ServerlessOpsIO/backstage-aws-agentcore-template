@@ -28,7 +28,7 @@ as Markdown and one YAML file.
   model on Amazon Bedrock, with input checks, structured request logging and unit tests
 - A persona (`src/agent/persona.md`), set from the form, and one example skill
   (`src/agent/skills/decision-record/`) for the owner to replace
-- A session engine (`src/agent/session/`) that works from a skill's `session.yaml`: the
+- A session engine (`src/common/common/session/`) that works from a skill's `session.yaml`: the
   session record, the tools the model is offered in each stage, hints, facilitator's notes,
   and the written document. A new kind of session needs no new code
 - A reader for public repositories of one GitHub organisation
@@ -129,7 +129,7 @@ tools and the document are made from each skill's `session.yaml`, and what is co
 leading any session is in one shared guide. Three things feature 008 does are left out
 because a session file cannot express them: a rating worked out from a table, a table of
 which combinations have been covered, and a diagram drawn from the entries. A project that
-needs one adds it in `src/agent/session/record.py` and `render.py`.
+needs one adds it in `src/common/common/session/record.py` and `render.py`.
 
 Publishing to GitHub generalizes `engineering-agents` feature 009. There the agent has one
 branch and one path in a repository, for one threat model. Here each document has a branch

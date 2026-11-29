@@ -6,9 +6,9 @@ import logging
 import pytest
 
 import example
-from session import record as rec
-from session import tools
-from session.tools import Turn
+from common.session import record as rec
+from common.session import tools
+from common.session.tools import Turn
 
 ANA, BEN = "Ana Souza", "Ben Okafor"
 

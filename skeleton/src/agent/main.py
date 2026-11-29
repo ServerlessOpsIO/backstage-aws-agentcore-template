@@ -31,11 +31,11 @@ from strands.hooks import BeforeModelCallEvent
 from strands.models import BedrockModel
 from strands.tools.executors import SequentialToolExecutor
 
-import github
+from common.github import repositories as github
 import loader
 import prompt as prompts
-from session import record as rec
-from session.tools import CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools
+from common.session import record as rec
+from common.session.tools import CHANNEL_THREAD, DIRECT_MESSAGE, Turn, current_tools, make_tools
 
 
 def _require_env(name):
@@ -75,7 +75,7 @@ OWN_TOOLS = {}
 #   offered(record)  the names of those to offer for the record as it stands
 #   log()            fields for the request's log record: no text people wrote
 #
-# It may also add to turn.after_finish (see session/tools.py).
+# It may also add to turn.after_finish (see common/session/tools.py).
 OPTIONAL_PARTS = ("publishing",)
 
 

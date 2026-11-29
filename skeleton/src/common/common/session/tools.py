@@ -23,11 +23,11 @@ import logging
 from strands import tool
 from strands.tools.tools import PythonAgentTool
 
-from session import record as rec
-from session import render
-from session import schema as sch
-from session.record import Record, Refused
-from session.summary import fields_line
+from common.session import record as rec
+from common.session import render
+from common.session import schema as sch
+from common.session.record import Record, Refused
+from common.session.summary import fields_line
 
 logger = logging.getLogger("agent")
 

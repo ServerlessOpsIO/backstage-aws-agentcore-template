@@ -203,7 +203,7 @@ jobs:
         uses: ServerlessOpsIO/gha-assume-aws-credentials@v1
         with:
           build_aws_account_id: ${{ secrets.AWS_CICD_ACCOUNT_ID }}
-          deploy_aws_account_id: ${{ secrets.DEPLOYMENT_ACCOUNT_ID }}
+          deploy_aws_account_id: ${{ secrets.AWS_CICD_ACCOUNT_ID }}
 
       # TechDocs are stored under the entity's namespace/kind/name, which comes
       # from the project's catalog-info.yaml.

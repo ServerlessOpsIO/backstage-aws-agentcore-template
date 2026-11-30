@@ -622,6 +622,6 @@ Outputs:
 
   SlackEventsUrl:
     Condition: ConnectSlack
-    Description: "Address Slack sends events to. It is event_request_url in slack/settings.json."
+    Description: "Address Slack sends events to. It is event_request_url in apps/slack/settings.json."
     Value: !Sub 'https://${Hostname}/slack/events'
 {%- endif %}

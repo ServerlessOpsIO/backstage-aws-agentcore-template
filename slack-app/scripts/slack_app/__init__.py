@@ -12,8 +12,8 @@ HANDBOOK = "docs/handbook/08-slack-app.md"
 # never from a response, so that nothing secret can reach a public page.
 FAILURE_HELP = {
     "invalid_definition": (
-        "Fix the problems listed in the run's summary in slack/manifest.yaml or "
-        "slack/settings.json."
+        "Fix the problems listed in the run's summary in apps/slack/manifest.yaml or "
+        "apps/slack/settings.json."
     ),
     "credential_missing": (
         "A secret or variable the pipeline needs is not set. The run's summary names "

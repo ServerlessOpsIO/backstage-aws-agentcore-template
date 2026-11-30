@@ -30,7 +30,7 @@ def jpeg(width, height):
 
 @pytest.fixture
 def root(tmp_path):
-    (tmp_path / "slack").mkdir()
+    (tmp_path / "apps" / "slack").mkdir(parents=True)
     return tmp_path
 
 
@@ -58,33 +58,33 @@ def test_a_project_with_no_icon_is_fine(root):
     ("icon.jpg", jpeg(1024, 1024), "image/jpeg"),
 ])
 def test_a_square_image_of_an_accepted_size_passes(root, name, data, content_type):
-    (root / "slack" / name).write_bytes(data)
+    (root / "apps" / "slack" / name).write_bytes(data)
     path, found_type, found = icon.check(root)
     assert (path.name, found_type, found) == (name, content_type, data)
 
 
 def test_an_image_that_is_not_square_is_reported(root):
-    (root / "slack" / "icon.png").write_bytes(png(800, 600))
-    assert "slack/icon.png: is 800 by 600 pixels; it must be square" in problems(root)
+    (root / "apps" / "slack" / "icon.png").write_bytes(png(800, 600))
+    assert "apps/slack/icon.png: is 800 by 600 pixels; it must be square" in problems(root)
 
 
 @pytest.mark.parametrize("side", [511, 2001])
 def test_an_image_outside_the_accepted_sizes_is_reported(root, side):
-    (root / "slack" / "icon.jpg").write_bytes(jpeg(side, side))
+    (root / "apps" / "slack" / "icon.jpg").write_bytes(jpeg(side, side))
     assert "each side must be between 512 and 2000" in problems(root)
 
 
 def test_a_file_that_is_not_an_image_is_reported(root):
-    (root / "slack" / "icon.png").write_bytes(b"<svg></svg>")
-    assert "slack/icon.png: is not a PNG or JPEG image" in problems(root)
+    (root / "apps" / "slack" / "icon.png").write_bytes(b"<svg></svg>")
+    assert "apps/slack/icon.png: is not a PNG or JPEG image" in problems(root)
 
 
 def test_a_file_named_for_the_wrong_format_is_reported(root):
-    (root / "slack" / "icon.png").write_bytes(jpeg(512, 512))
+    (root / "apps" / "slack" / "icon.png").write_bytes(jpeg(512, 512))
     assert "is named .png but is a JPEG image" in problems(root)
 
 
 def test_two_icons_are_reported(root):
-    (root / "slack" / "icon.png").write_bytes(png(512, 512))
-    (root / "slack" / "icon.jpg").write_bytes(jpeg(512, 512))
-    assert "Keep only one of slack/icon.png and slack/icon.jpg" in problems(root)
+    (root / "apps" / "slack" / "icon.png").write_bytes(png(512, 512))
+    (root / "apps" / "slack" / "icon.jpg").write_bytes(jpeg(512, 512))
+    assert "Keep only one of apps/slack/icon.png and apps/slack/icon.jpg" in problems(root)

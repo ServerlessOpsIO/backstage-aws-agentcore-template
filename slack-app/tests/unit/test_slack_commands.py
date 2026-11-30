@@ -116,10 +116,10 @@ class Run:
         self.slack = FakeSlack(self.log)
         self.store = FakeStore(self.log)
         self.root = tmp_path / "repo"
-        shutil.copytree(REPO_ROOT / "slack", self.root / "slack")
+        shutil.copytree(REPO_ROOT / "apps" / "slack", self.root / "apps" / "slack")
         # The project may have no icon, or a PNG one. The tests use their own.
-        (self.root / "slack" / "icon.png").unlink(missing_ok=True)
-        (self.root / "slack" / "icon.jpg").write_bytes(ICON)
+        (self.root / "apps" / "slack" / "icon.png").unlink(missing_ok=True)
+        (self.root / "apps" / "slack" / "icon.jpg").write_bytes(ICON)
         self.summary_file = tmp_path / "summary.md"
         self.output_file = tmp_path / "output.txt"
         self.env = {
@@ -170,7 +170,7 @@ def run(tmp_path):
 
 
 def break_definition(run):
-    (run.root / "slack" / "settings.json").write_text('{"event_request_url": "http://x"}')
+    (run.root / "apps" / "slack" / "settings.json").write_text('{"event_request_url": "http://x"}')
 
 
 # check
@@ -368,7 +368,7 @@ EVENTS = ["app_mention", "message.im", "message.channels", "message.groups"]
 
 def without_an_address(run):
     """Empty the event address in the run's copy of the definition."""
-    (run.root / "slack" / "settings.json").write_text('{"event_request_url": ""}')
+    (run.root / "apps" / "slack" / "settings.json").write_text('{"event_request_url": ""}')
 
 
 def test_apply_holds_events_back_while_there_is_no_address(run):
@@ -613,12 +613,12 @@ def test_icon_uploads_the_image_in_the_slack_directory(run):
     assert run.log == ["set_icon"]
     app_id, file_name, content_type, size = run.slack.sent["icon"]
     assert (app_id, file_name, content_type) == ("A0OLD", "icon.jpg", "image/jpeg")
-    assert size == (run.root / "slack" / "icon.jpg").stat().st_size
-    assert "The app's icon was set from slack/icon.jpg" in run.summary
+    assert size == (run.root / "apps" / "slack" / "icon.jpg").stat().st_size
+    assert "The app's icon was set from apps/slack/icon.jpg" in run.summary
 
 
 def test_icon_leaves_the_app_alone_when_the_project_has_no_icon(run):
-    (run.root / "slack" / "icon.jpg").unlink()
+    (run.root / "apps" / "slack" / "icon.jpg").unlink()
     assert run("icon").code == 0
     assert run.log == []
     assert "has no icon" in run.summary
@@ -632,10 +632,10 @@ def test_icon_with_no_app_recorded_fails(run):
 
 
 def test_icon_reports_a_bad_image_without_contacting_slack(run):
-    (run.root / "slack" / "icon.jpg").write_bytes(b"not an image")
+    (run.root / "apps" / "slack" / "icon.jpg").write_bytes(b"not an image")
     assert run("icon").code == 1
     assert run.kind == "invalid_definition"
-    assert "slack/icon.jpg: is not a PNG or JPEG image" in run.summary
+    assert "apps/slack/icon.jpg: is not a PNG or JPEG image" in run.summary
     assert run.log == []
 
 
@@ -647,7 +647,7 @@ def test_icon_reports_why_slack_did_not_take_it(run, kind):
 
 
 def test_check_also_checks_the_icon(run):
-    (run.root / "slack" / "icon.jpg").write_bytes(b"not an image")
+    (run.root / "apps" / "slack" / "icon.jpg").write_bytes(b"not an image")
     assert run("check").code == 1
     assert run.kind == "invalid_definition"
 

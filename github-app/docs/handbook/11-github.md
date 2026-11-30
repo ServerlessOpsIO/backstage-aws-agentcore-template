@@ -132,7 +132,7 @@ pipenv run github-app create
 GitHub will not create an app without a person agreeing in a browser, so this is run by
 hand, once. It does the rest:
 
-1. It opens a page on your own computer that sends `github/manifest.json` to GitHub. The
+1. It opens a page on your own computer that sends `apps/github/manifest.json` to GitHub. The
    manifest holds the app's name, its three permissions and that it has no webhook.
 2. On GitHub, check the name and the permissions and choose **Create GitHub App**. The
    name must be one nobody else on GitHub has taken; change it there if GitHub says so.
@@ -152,7 +152,7 @@ If the key cannot be stored, the command says so and throws it away: delete that
 the app's page and follow step 4 below. If `X_GITHUB_APP_CLIENT_ID` is already set, the
 command stops, because an app seems to exist; `--replace` makes another anyway.
 
-To change what the app asks for, change `github/manifest.json`. That affects only an app
+To change what the app asks for, change `apps/github/manifest.json`. That affects only an app
 created afterwards: an existing app's permissions are changed on its settings page. A unit
 test keeps the manifest's permissions equal to the ones the agent asks for in its token.
 

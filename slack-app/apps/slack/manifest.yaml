@@ -7,7 +7,7 @@
 # docs/handbook/08-slack-app.md.
 #
 # The event delivery address is not set here. It is `event_request_url` in
-# slack/settings.json. If that is emptied, the events below are not sent to
+# apps/slack/settings.json. If that is emptied, the events below are not sent to
 # Slack, because Slack does not accept events without an address, and the app
 # stops answering. See docs/handbook/09-slack-messaging.md.
 

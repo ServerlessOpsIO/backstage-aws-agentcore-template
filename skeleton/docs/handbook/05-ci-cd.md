@@ -105,14 +105,14 @@ A branch deployment creates a separate runtime and memory named after the branch
 
 ## The Slack app workflow
 
-`Slack app` keeps the Slack app in step with `slack/manifest.yaml`. It is a separate
+`Slack app` keeps the Slack app in step with `apps/slack/manifest.yaml`. It is a separate
 workflow from `Main` and `Branches`: neither waits for, blocks or cancels the other, and a
 commit shows a failed check if either fails. What it manages and how to repair it is in
 [The Slack app](08-slack-app.md).
 
 ### When it runs
 
-The Slack files are `slack/**`, `scripts/slack_app/**` and the workflow file itself.
+The Slack files are `apps/slack/**`, `scripts/slack_app/**` and the workflow file itself.
 
 | Trigger | Jobs |
 | --- | --- |

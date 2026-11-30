@@ -5,9 +5,13 @@ on:
   push:
     branches:
       - main
+    # Documentation has workflows of its own. A push that changes nothing
+    # else does not build or deploy the agent.
     paths-ignore:
       - 'specs/**'
       - 'docs/**'
+      - 'mkdocs.yml'
+      - '.github/workflows/techdocs-*.yml'
 
 jobs:
   build_infra:

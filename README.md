@@ -37,7 +37,8 @@ as Markdown and one YAML file.
 - A Dockerfile for the agent's Linux arm64 container image
 - GitHub Actions workflows that test the agent, build and push the image to ECR, and deploy
   with AWS SAM
-- A project handbook under `docs/`, published through Backstage TechDocs
+- A project handbook under `docs/`, and two workflows that build and publish `docs/` and each
+  spec under `specs/` as Backstage TechDocs
 - Backstage catalog metadata in `catalog-info.yaml`
 - Optionally, a Slack front end:
   - a Slack app: an app manifest in the repository, and a workflow that validates it on
@@ -57,7 +58,10 @@ as Markdown and one YAML file.
 - `template-general.yaml`: the Backstage scaffolder template definition
 - `skeleton/`: files copied into the generated project
 - `pipeline/`: GitHub Actions workflows and the ECR repository policy used by the generated
-  project
+  project. `techdocs-docs.yml` and `techdocs-specs.yml` come from the workflows in
+  `backstage-app` and are copied into a project without being rendered. They differ from the
+  originals in one place: they publish with a role in the CI/CD account, where the TechDocs
+  bucket is, and not in the account the project deploys to
 - `slack-app/`: the Slack app and the receiving service's code, tests and handbook pages, copied
   over the project only when the Slack front end is selected. The receiving service's resources
   are in `skeleton/template.yaml`, inside `{% if values.enable_slack_app %}`. Its `Pipfile.lock`
@@ -106,6 +110,8 @@ Kit, publishes the repository, registers the component and launches the Copilot 
 - Backstage with the Scaffolder plugin, the GitHub publisher, and the `github:speckit:*` and
   `github:copilot:agent:launch` actions
 - Catalog entities for domain, system, owner, environment and cloud account
+- The organization variable `TECHDOCS_BUCKET`, naming the S3 bucket TechDocs are stored in,
+  available to generated repositories
 - The organization secrets `AWS_CICD_ACCOUNT_ID` and `AWS_ECR_REPO` available to generated
   repositories
 - In the deployment account: access to the chosen Bedrock model, and CloudWatch Transaction

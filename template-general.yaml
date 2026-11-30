@@ -586,6 +586,11 @@ spec:
       action: fetch:template
       input:
         url: ./pipeline
+        # The TechDocs workflows are copied as they are: they hold no template
+        # values, and their GitHub Actions expressions must not be rendered.
+        copyWithoutTemplating:
+          - .github/workflows/techdocs-docs.yml
+          - .github/workflows/techdocs-specs.yml
         values:
           python_version: ${{ parameters.python_version }}
           enable_slack_app: ${{ parameters.enable_slack_app }}

@@ -25,14 +25,15 @@ current as the agent, its infrastructure and its workflows change.
 
 ## Reading in Backstage
 
-The component's `catalog-info.yaml` contains `backstage.io/techdocs-ref: dir:.`. A central
-GitHub Actions workflow builds and publishes the documentation from `docs/index.md` and the
-Markdown files in `docs/handbook/`. Open the component in the catalog and select **Docs**.
+The component's `catalog-info.yaml` contains `backstage.io/techdocs-ref: dir:.`. The
+`Techdocs - Docs` workflow in this repository builds the documentation from `docs/index.md`
+and the Markdown files in `docs/handbook/`, and publishes it. Open the component in the
+catalog and select **Docs**. See [CI/CD pipeline](05-ci-cd.md#the-documentation-workflows).
 
-This repository intentionally has no `mkdocs.yml`: the central workflow generates the MkDocs
-configuration when it builds the site. The workflows in this repository do not build or publish
-documentation, and pushes that change only `docs/**` or `specs/**` do not run the agent's
-workflows.
+This repository intentionally has no `mkdocs.yml`: the workflow generates the MkDocs
+configuration when it builds the site. Pushes that change only `docs/**` or `specs/**` run
+the documentation workflows and do not run `Main` or `Branches`, so a change to the
+documentation does not deploy the agent.
 
 ## Content review
 

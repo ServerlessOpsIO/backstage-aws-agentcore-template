@@ -204,7 +204,8 @@ Store the client ID as a variable of this repository, named `X_GITHUB_APP_CLIENT
 a variable and not a secret, because it is not secret:
 
 ```bash
-gh variable set X_GITHUB_APP_CLIENT_ID --body "<the client ID>"
+gh variable set X_GITHUB_APP_CLIENT_ID --body "<the client ID>" \
+  --repo ${{ values.github_org }}/${{ values.component_name }}
 ```
 
 `cfn-parameters.json` passes it to the stack as `GitHubAppClientId`.
@@ -216,7 +217,8 @@ file is downloaded. Store it as a secret of this repository, base64-encoded on o
 and then delete the file:
 
 ```bash
-base64 -i app.private-key.pem | tr -d '\n' | gh secret set X_GITHUB_APP_PRIVATE_KEY_B64
+base64 -i app.private-key.pem | tr -d '\n' | gh secret set X_GITHUB_APP_PRIVATE_KEY_B64 \
+  --repo ${{ values.github_org }}/${{ values.component_name }}
 rm app.private-key.pem
 ```
 

@@ -478,7 +478,8 @@ def test_two_messages_from_a_person_are_joined_and_none_is_lost():
 
 def test_a_session_of_a_skill_the_agent_no_longer_has_counts_as_none(model, context, remembered, monkeypatch):
     start(model, context)
-    monkeypatch.setattr(loader, "SKILLS", {})
+    # The agent still has a skill, but not the one the session was started with.
+    monkeypatch.setattr(loader, "SKILLS", {"another-skill": example.SKILLS[example.SKILL]})
     say(model, "There is no session in progress.")
     main.invoke({"prompt": "where were we?", "speakerName": "Ana Souza"}, context)
     assert NO_SESSION in model.calls[-1]["system"] and "# SKILL:" not in model.calls[-1]["system"]
@@ -608,3 +609,32 @@ def test_tool_calls_an_optional_part_counted_itself_are_added_to_the_log(model, 
     say(model, "Hello.")
     main.invoke({"prompt": "hi"}, context)
     assert records.json[-1]["toolCalls"] == 3
+
+
+# --- an agent with no skills ----------------------------------------------------
+
+
+def test_an_agent_with_no_skills_answers_from_its_persona_alone(model, context, records, monkeypatch):
+    monkeypatch.setattr(loader, "SKILLS", {})
+    say(model, "Hello. I can help with that.")
+    reply = main.invoke({"prompt": "what can you do?", "speakerName": "Ana Souza"}, context)
+
+    assert reply == {"kind": "answer", "text": "Hello. I can help with that.", "requestId": reply["requestId"]}
+    assert model.calls[0]["system"] == "# PERSONA\n\n" + prompts.PERSONA
+    assert model.calls[0]["tools"] == []
+    assert sent(model) == "[From: Ana Souza] [A reply is required]\nwhat can you do?"
+    assert "skill" not in records.json[-1]
+
+
+def test_an_agent_with_no_skills_still_has_its_own_tools_and_its_optional_parts(model, context, monkeypatch):
+    monkeypatch.setattr(loader, "SKILLS", {})
+    def tell_the_time() -> str:
+        """Say what time it is."""
+        return "noon"
+
+    monkeypatch.setattr(main, "OWN_TOOLS", {"tell_the_time": tell_the_time})
+    monkeypatch.setattr(main, "EXTENSIONS", [FakePart()])
+    say(model, "Hello.")
+    main.invoke({"prompt": "hi"}, context)
+    assert model.calls[0]["tools"] == ["tell_the_time"]
+    assert "start_session" not in model.calls[0]["tools"]

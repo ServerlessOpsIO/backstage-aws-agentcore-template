@@ -3,10 +3,11 @@
 ## The agent
 
 - A Python ${{ values.python_version }} program in `src/agent/` using the Strands Agents SDK.
-- A persona in `src/agent/persona.md`: who ${{ values.agent_name }} is, how it speaks, and five rules that
+- A persona in `src/agent/persona.md`: who ${{ values.agent_name }} is, how it speaks, and three rules that
   hold in every conversation. Its name and role were set from the Backstage form.
 - Skills in `src/agent/skills/`, in the published Agent Skills format. A skill says what one
-  kind of session is about. The project came with one example, `decision-record`.
+  kind of session is about. The project starts with none: until one is added, the persona
+  is the agent's whole prompt.
 - A model on Amazon Bedrock, chosen by the `ModelId` deployment parameter. It is set to
   `${{ values.model_id }}` in `cfn-parameters.json`.
 - A reasoning effort setting, `ReasoningEffort`, for how much the model reasons before it
@@ -19,6 +20,8 @@
   (${{ values.memory_expiry_days }} days by default).
 
 ## Guided sessions
+
+These apply once the agent has a skill.
 
 ${{ values.agent_name }} leads people through a session of one of its skills, stage by stage, and gives them
 a written document at the end. The participants do the work; the agent asks, explains and

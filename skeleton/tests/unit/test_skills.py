@@ -2,9 +2,8 @@
 
 The first part runs against every skill in src/agent/skills, whatever they are,
 so it keeps passing when a skill is added, changed or replaced, and fails when
-one is malformed. Add tests of your own skill's content at the end: a test for
-each rule the skill must keep, looking for a phrase, so that a rule cannot be
-edited out unnoticed.
+one is malformed. A new project has no skills, and then those tests have nothing
+to run against. Add tests of your own skill's content at the end.
 """
 
 import re
@@ -31,8 +30,12 @@ def tool_names(skill):
 # --- every skill the agent has ------------------------------------------------
 
 
-def test_the_agent_has_at_least_one_skill():
-    assert SKILLS
+def test_an_agent_may_have_no_skills(tmp_path):
+    """A new project has none: it is a conversational agent that follows its persona."""
+    assert loader.load_skills(tmp_path) == {}
+    assert loader.load_skills(tmp_path / "missing") == {}
+    (tmp_path / "README.md").write_text("Not a skill.", encoding="utf-8")
+    assert loader.load_skills(tmp_path) == {}
 
 
 @pytest.mark.parametrize("name", SKILLS)
@@ -150,15 +153,9 @@ def test_folders_that_begin_with_a_dot_or_an_underscore_are_not_skills(copy):
 
 
 # --- this agent's own skills --------------------------------------------------
-# Tests of what your skills must say go here. These are for the example skill that
-# came with the project: replace them when you replace it.
-
-
-def test_the_decision_record_skill_keeps_the_work_with_the_participants():
-    skill = loader.SKILLS.get("decision-record")
-    if skill is None:
-        pytest.skip("the example skill has been replaced")
-    for phrase in ("DO NOT propose an option", "DO NOT say which option is best"):
-        assert phrase in skill.instructions
-    assert "DO NOT say which is best" in skill.reference("decision")
-    assert skill.stages == ("context", "options", "decision", "record")
+# Tests of what your skills must say go here: one for each rule a skill must keep,
+# looking for a phrase, so that a rule cannot be edited out unnoticed. For example:
+#
+#     def test_my_skill_keeps_the_work_with_the_participants():
+#         skill = loader.SKILLS["my-skill"]
+#         assert "DO NOT propose an option" in skill.instructions

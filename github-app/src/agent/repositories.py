@@ -24,6 +24,10 @@ GUIDE = (Path(__file__).parent / "repositories.md").read_text(encoding="utf-8").
 class Reading:
     """Reading repositories, for one request."""
 
+    # A repository can be read in any conversation, so the guide is given to an
+    # agent that has no skills, and so no sessions, as well.
+    without_session = True
+
     def __init__(self, state, org, person_texts):
         self.org = org
         self.repositories = reading.Repositories(

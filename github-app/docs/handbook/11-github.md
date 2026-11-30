@@ -67,8 +67,9 @@ is not set up when asked.
 - It **always opens a pull request**, from a branch of its own, into the repository's
   default branch. Each document has its own branch and path, made from the skill's
   `document.filename` in `session.yaml` and from what the session is about:
-  `docs/<filename>/<subject>` and `docs/<filename>/<subject>.md`. A session of the example
-  skill about "Queue technology" goes to `docs/decision-record/queue-technology.md`. A
+  `docs/<filename>/<subject>` and `docs/<filename>/<subject>.md`. A session about "Queue
+  technology", of a skill whose filename is `decision-record`, goes to
+  `docs/decision-record/queue-technology.md`. A
   participant may give another path.
 - It **writes nothing until a person agrees**. With several participants it says what it
   is about to do and acts on the next message unless it objects.

@@ -384,3 +384,9 @@ def test_a_finding_is_held_by_the_session_s_own_tool(turn, state):
     turn.complete_stage()
     assert turn.hold_finding("not_mentioned", "shop", "README.md", "There is a cache.").startswith(
         "Recorded. State it now as a fact")
+
+
+def test_an_agent_with_no_skills_is_not_offered_a_session_to_start(state):
+    turn = Turn(state, ANA, {}, today="2026-11-22")
+    static = tools.make_tools(turn, extra={name: (lambda repository: "") for name in tools.READING_TOOLS})
+    assert set(tools.current_tools(turn, static, None)) == set(tools.READING_TOOLS)

@@ -72,7 +72,7 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
 │   ├── app.py        # Acts on GitHub as the agent's own app
 │   └── pulls.py      # The steps of opening a pull request
 {%- endif %}
-data/sessions/        # Fixed sessions to play against the deployed agent
+data/sessions/        # Fixed sessions to play against the deployed agent. You add them.
 {%- if values.enable_slack_app %}
 src/handlers/         # The Lambda functions of the Slack receiving service
 ├── ReceiveSlackEvent/    # function.py and the requirements.txt packaged with it
@@ -147,7 +147,7 @@ Response body:
 
 ```json
 { "kind": "answer", "text": "...", "requestId": "0f6c1a52-...",
-  "documents": [{ "filename": "decision-record-queue.md", "title": "Decision record: Queue", "markdown": "..." }] }
+  "documents": [{ "filename": "review-login-service.md", "title": "Review: Login service", "markdown": "..." }] }
 ```
 
 `documents` is present only when the reply carries some.

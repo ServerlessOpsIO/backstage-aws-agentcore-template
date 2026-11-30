@@ -529,9 +529,12 @@ def make_tools(turn, extra=None):
 def current_tools(turn, tools, record, always=()):
     """Return {name: tool} for exactly what the model is offered for the record as it stands.
 
-    always names tools that are offered whatever the session's state.
+    always names tools that are offered whatever the session's state. An agent
+    with no skills has no session to start, so it is not offered start_session.
     """
     available = dict(tools)
     if record is not None:
         available.update(turn.entry_tools(record.schema))
+    if not turn.skills:
+        available.pop(START, None)
     return {name: available[name] for name in tools_for(record) + tuple(always) if name in available}

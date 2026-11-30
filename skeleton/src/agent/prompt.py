@@ -7,6 +7,9 @@ is in common/session/guide.md, which every skill shares.
 
 The order matters: the model follows best what comes last, so the record comes
 first, the skill after the shared guide, and the persona's rules last.
+
+An agent may have no skills. It is then told its persona and nothing of
+sessions: the persona is its whole prompt.
 """
 
 import re
@@ -14,7 +17,7 @@ from pathlib import Path
 
 import loader
 from common.session import summary
-from common.session.summary import summarise
+from common.session.summary import NO_SESSION, summarise
 
 PERSONA = (Path(__file__).parent / "persona.md").read_text(encoding="utf-8").strip()
 # How to lead a session of any skill: starting, moving between stages, hints,
@@ -62,6 +65,8 @@ def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end
     section to the guide.
     """
     skills = loader.SKILLS if skills is None else skills
+    if not skills:
+        return _without_skills(repositories, thread_ends_at, warn_end, extensions)
     told = [summarise(record, repositories, thread_ends_at, warn_end)]
     told += [line for extension in extensions for line in extension.lines(record)]
     parts = ["# SESSION RECORD\n\n" + "\n".join(told)]
@@ -73,6 +78,27 @@ def build_system_prompt(record, repositories=None, thread_ends_at=None, warn_end
         if record["stage"] in skill.stages:
             parts.append(f"# CURRENT STAGE: {record['stage']}\n\n{skill.reference(record['stage'])}")
     parts.append(_skills_section(skills))
+    parts.append("# PERSONA\n\n" + PERSONA)
+    return "\n\n".join(parts)
+
+
+def _without_skills(repositories, thread_ends_at, warn_end, extensions):
+    """Return the system prompt of an agent that has no skills: its persona, and little else.
+
+    Nothing about sessions is said, because there are none to lead. What is
+    still true of the conversation is kept: the repositories read in it and
+    when its thread ends. Of the optional parts, only those that work without a
+    session add their guide.
+    """
+    parts = []
+    about = [line for line in summarise(None, repositories, thread_ends_at).splitlines()
+             if line != NO_SESSION]
+    if about:
+        parts.append("# THIS CONVERSATION\n\n" + "\n".join(about))
+    guides = [extension.guide for extension in extensions
+              if extension.guide and getattr(extension, "without_session", False)]
+    if guides:
+        parts.append("# WHAT ELSE YOU CAN DO\n\n" + "\n\n".join(guides))
     parts.append("# PERSONA\n\n" + PERSONA)
     return "\n\n".join(parts)
 

@@ -44,17 +44,25 @@ Documents in a reply are saved to the current folder.
 
 ```bash
 SESSION=$(uuidgen)-$(uuidgen)
-uv run --with boto3 scripts/invoke.py --session-id $SESSION --speaker "Ana Souza" "Help us decide where to hold the offsite"
+uv run --with boto3 scripts/invoke.py --session-id $SESSION --speaker "Ana Souza" "What can you help us with?"
 ```
 
-## Change who the agent is, or what it leads people through
+## Change who the agent is and what it does
 
-Who the agent is and the rules that always hold are in `src/agent/persona.md`; add a test to
-`tests/unit/test_prompt.py` for each rule it must keep. What a session is about is in a
-skill under `src/agent/skills/`. How any session is led is in `src/common/common/session/guide.md`.
-[Guided sessions](10-guided-sessions.md) says how to change each and how to check the change.
+Edit `src/agent/persona.md`. It is the agent's initial prompt: who it is, what it does, how
+it speaks and the rules that always hold. While the agent has no skills it is the whole of
+what the model is told. Add a test to `tests/unit/test_prompt.py` for each rule it must keep.
+
+## Give the agent a skill
+
+A skill has the agent lead people through a structured session and give them a written
+document. The project starts with none. Add one as a folder under `src/agent/skills/`;
+[Guided sessions](10-guided-sessions.md#writing-a-skill) says how. How any session is led
+is in `src/common/common/session/guide.md`.
 
 ## Play a fixed session
+
+Once the agent has a skill and you have written a fixed session for it:
 
 ```bash
 export AGENT_RUNTIME_ARN=<as above>

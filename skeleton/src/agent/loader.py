@@ -76,9 +76,14 @@ def _load(folder):
 
 
 def load_skills(directory=SKILLS_DIR):
-    """Return every skill in the directory, by name. Raises SkillError for a bad one."""
+    """Return every skill in the directory, by name. Raises SkillError for a bad one.
+
+    An agent may have no skills: an empty or missing directory gives none.
+    """
     directory = Path(directory)
     skills = {}
+    if not directory.is_dir():
+        return skills
     for folder in sorted(p for p in directory.iterdir() if p.is_dir() and not p.name.startswith((".", "_"))):
         skill = _load(folder)
         skills[skill.name] = skill

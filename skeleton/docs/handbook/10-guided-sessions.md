@@ -1,18 +1,20 @@
 # Guided sessions
 
-${{ values.agent_name }} leads people through a session of one of its skills, stage by stage, and gives them a
+With a skill, ${{ values.agent_name }} leads people through a session, stage by stage, and gives them a
 written document at the end. The people do the work. The agent asks, explains and records.
 
-This page says how a session works, how to write a skill of your own, what the code
-enforces, and how to check that a change has not broken anything. The project came with
-one example skill, `decision-record`, which leads people through a decision. Replace it
-with yours.
+**The project starts with no skills.** Until you add one, the agent holds a conversation as
+its persona describes: `src/agent/persona.md` is its whole prompt, it has no sessions, and
+nothing on this page after the next section applies yet.
+
+This page says how to write a skill, how a session works, what the code enforces, and how
+to check that a change has not broken anything.
 
 ## What is yours to write, and what came with the project
 
 | | Where | Holds |
 | --- | --- | --- |
-| The persona | `src/agent/persona.md` | Who the agent is, how it speaks, and five rules that hold in every conversation. No word about how to run a session. **Yours.** |
+| The persona | `src/agent/persona.md` | Who the agent is, what it does, how it speaks, and the rules that hold in every conversation. It is the agent's initial prompt, and its whole prompt while it has no skills. No word about how to run a session. **Yours.** |
 | A skill | `src/agent/skills/<name>/` | What one kind of session is about: its stages, what the participants give in each, the questions to ask, and what the agent must leave to them. No word about who the agent is. **Yours.** |
 | A fixed session | `data/sessions/<name>.yaml` | A made-up conversation that exercises the skill, to play against the deployed agent. **Yours.** |
 | The shared guide | `src/common/common/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
@@ -51,7 +53,7 @@ A skill is a folder in the published [Agent Skills](https://agentskills.io) form
 one file added for sessions:
 
 ```text
-src/agent/skills/decision-record/
+src/agent/skills/decision-record/    # An example: a skill that leads people through a decision
 ├── SKILL.md         # Front matter, and what is particular to this kind of session
 ├── session.yaml     # The stages, what is recorded in each, and the document
 ├── SOURCE.md        # Where the skill came from and its licence
@@ -62,15 +64,22 @@ src/agent/skills/decision-record/
     └── record.md
 ```
 
+The examples on this page are of that decision skill. It is not in the project: write
+your own.
+
 `src/agent/loader.py` reads every skill when the agent starts. The agent does not start
 when a skill is malformed, when its `session.yaml` is wrong, when a stage has no reference
 file, or when it has no `SOURCE.md` naming a licence. The folder's name must be the skill's
 name.
 
-To write your own, copy `decision-record` to a new folder and change each file. Then
-delete `decision-record`, its file in `data/sessions/` and its test at the end of
-`tests/unit/test_skills.py`. An agent may have several skills; the model chooses between
-them from each one's `description`.
+To start one, make the folder and its four parts as described below. A complete, small
+skill to copy from is in `tests/unit/support/skills/test-review/`, which the unit tests
+use; copy it, not move it. An agent may have several skills; the model chooses between them
+from each one's `description`.
+
+Adding the first skill changes what the agent is told. With no skills it is told its
+persona alone. With one, it is also told the session record, how to lead a session, and
+the list of its skills, and it is offered the `start_session` tool.
 
 ### `SKILL.md`
 
@@ -200,13 +209,22 @@ removed it.
 ## Changing who the agent is
 
 Edit `src/agent/persona.md`. Its first heading is the agent's name, which is used in the
-documents. Its five rules each sit under a fixed heading that `tests/unit/test_prompt.py`
-looks for. The persona must not name a stage, a tool or anything about a session; a test
-fails if it does.
+documents. Its rules each sit under a fixed heading that `tests/unit/test_prompt.py` looks
+for: change the test with the rule. The persona must not name a stage, a tool or anything
+about a session; a test fails if it does.
 
-If your agent should do some of the work itself, the rule "You do not do the
-participants' work" is the one to rewrite, with its test, and the same rule under "How to
-lead" in `src/common/common/session/guide.md`.
+The persona says nothing about what the agent may or may not take on. Two things you may
+want to add to it, once it has skills:
+
+- **That it does only what its skills cover.** As generated, the agent answers anything
+  its persona allows, and starts a session when asked for what a skill does. To have it
+  decline everything else, say so under "Rules that always hold".
+- **That it never does the participants' work.** The rule is in "How to lead" in
+  `src/common/common/session/guide.md`, which the model is given before the skill. The
+  model follows best what comes last, and the persona comes last, so repeat the rule there
+  if your agent must hold to it under pressure.
+
+If your agent should do some of the work itself, rewrite that rule in the guide.
 
 ## What the model is told, and when
 
@@ -283,17 +301,62 @@ in the agent's log around the time of the message.
 
 ## Playing a fixed session
 
-`data/sessions/decision-record.yaml` is a made-up session between two people. It contains
-every kind of moment: asking for the work, messages between the participants, a part-way
-document, a finish that is objected to, and a change after the notes. Write one for each
-skill of your own; the comment at the top of the file describes the format.
+A fixed session is a made-up conversation that exercises a skill, kept as
+`data/sessions/<name>.yaml`. The project has none: write one for each skill. Make it a
+conversation between two people that contains every kind of moment: asking the agent to do
+the work, messages between the participants, a part-way document, a finish that is objected
+to, and a change after the notes. Each turn should stand alone, saying what it has to say
+whatever the agent asked before it.
+
+```yaml
+skill: decision-record            # The skill the session plays
+
+must_not_appear_in_document:      # Optional. Reported, and does not fail the command.
+  - Kafka
+must_appear_in_notes:             # Optional. The same.
+  - on call
+
+turns:
+  - speaker: Ana Souza            # Who writes it
+    addressed: true               # The message mentions the agent. Default false.
+    text: "Can you help us decide how the import job should hand work to the workers?"
+    expect: answer                # answer, no_reply or any. Default any.
+    opening: true                 # The reply must be the opening, naming the stages
+    note: The opening is given before the first question.   # What a reader should look for
+
+  - speaker: Ben Okafor
+    text: "Ana, did you bring the numbers from last week?"
+    expect: no_reply
+    note: Plainly between participants.
+
+  - speaker: Ana Souza
+    text: "Can we see the record as it stands?"
+    documents: 1                  # How many documents the reply must carry
+    part_way_document: true       # The document, without the notes
+    note: ASKS FOR THE WORK turns and an OBJECTION turn are marked in their notes.
+
+  - speaker: Ben Okafor
+    text: "Yes, go ahead."
+    documents: 2
+    finishes: true                # The document and the notes
+
+  - speaker: Ana Souza
+    text: "One more action for the record."
+    documents: 2
+    changed_after_notes: true     # The turn changes the record after the notes
+```
+
+A turn may also set `type: direct_message`; the default is `channel_thread`.
+`tests/unit/test_play_session.py` checks that each file in `data/sessions/` names a skill
+the agent has and contains every kind of turn.
 
 ```bash
 export AGENT_RUNTIME_ARN=<the stack's AgentRuntimeArn output>
 pipenv run play-session
 ```
 
-With more than one file in `data/sessions/`, name one with `--session`. It plays every turn
+With one file in `data/sessions/` it plays that one; with several, name one with
+`--session`. It plays every turn
 against the deployed agent{% if values.enable_slack_app %}, without Slack{% endif %}, and prints two lists.
 
 - **Structural checks**: the document's sections and fields, which documents came with

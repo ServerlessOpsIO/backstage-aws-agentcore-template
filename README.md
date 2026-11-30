@@ -17,18 +17,19 @@ specialized knowledge, and for facilitating processes and exercises.
 They are not coding agents. The agent has no workspace, runs no commands and changes no
 repository. Use a different template for an agent that writes or changes code.
 
-The generated agent leads people through a structured session, stage by stage, and gives them
-a written document at the end. Everything a session needs except its subject comes with the
-project. The owner's work is the subject and the conversation: a persona, and a skill written
-as Markdown and one YAML file.
+A generated agent starts with an initial prompt and no skills: it holds a conversation as
+the prompt describes. With a skill, it leads people through a structured session, stage by
+stage, and gives them a written document at the end. Everything a session needs except its
+subject comes with the project. The owner's work is the subject and the conversation: the
+persona, and any skills, each written as Markdown and one YAML file.
 
 ## What this template creates
 
 - A Python agent built with the [Strands Agents SDK](https://strandsagents.com/) that uses a
   model on Amazon Bedrock, with input checks, structured request logging and unit tests
-- A persona (`src/agent/persona.md`), set from the form, and one example skill
-  (`src/agent/skills/decision-record/`) for the owner to replace
-- A session engine (`src/common/common/session/`) that works from a skill's `session.yaml`: the
+- An initial prompt, the persona (`src/agent/persona.md`), set from the form, and no skills.
+  A new agent holds a conversation as its persona describes
+- A session engine (`src/common/common/session/`) for the skills the owner adds. It works from a skill's `session.yaml`: the
   session record, the tools the model is offered in each stage, hints, facilitator's notes,
   and the written document. A new kind of session needs no new code
 - A command that plays a fixed session against the deployed agent and checks the result
@@ -151,7 +152,7 @@ is about, so that one agent can publish many documents to one repository.
 
 `skeleton/tests/unit/` tests the session engine against a skill of its own, in
 `skeleton/tests/unit/support/skills/`, so that a generated project's tests keep passing when
-its owner replaces the example skill. To run the tests, render the template first: the
+its owner adds, changes or removes skills. To run the tests, render the template first: the
 skeleton's files hold template syntax.
 
 ## Not included

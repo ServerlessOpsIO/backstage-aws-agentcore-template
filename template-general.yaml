@@ -13,17 +13,19 @@ metadata:
     * Harness: Strands Agents SDK (Python)
     * Model access: Amazon Bedrock
 
-    The agent leads people through a structured session and gives them a
-    written document at the end. What a session is about is yours to
-    write, as Markdown and one YAML file; the rest comes with the project.
+    A new agent starts with its initial prompt and no skills: it holds a
+    conversation as the prompt describes. Add a skill to have it lead
+    people through a structured session and give them a written document
+    at the end. A skill is Markdown and one YAML file, with no code.
 
     This template provides the following for the newly created Component
 
     * A Python agent built with the Strands Agents SDK, using a model on
       Amazon Bedrock
-      * A persona, and one example skill to replace with your own
-      * A session engine: stages, a session record, hints, facilitator's
-        notes and a written document, all driven by the skill
+      * An initial prompt, set from this form, and no skills
+      * A session engine for the skills you add: stages, a session record,
+        hints, facilitator's notes and a written document, all driven by
+        the skill
       * Tests, and a command that plays a fixed session against the
         deployed agent
     * An AgentCore Runtime, its IAM execution role and an AgentCore Memory,
@@ -166,14 +168,13 @@ spec:
           title: Agent role
           type: string
           description: |
-            Who the agent is, completing the sentence "You are <name>, ...".
-            It opens src/agent/persona.md and can be changed later. What the
-            agent leads people through is not written here: that is a skill,
-            which you write in the new repository. It starts with an example
-            skill that leads people through making a decision.
+            Who the agent is and what it does, completing the sentence
+            "You are <name>, ...". It opens src/agent/persona.md, which is the
+            agent's initial prompt, and can be changed later. The agent starts
+            with this prompt and no skills.
           minLength: 1
           ui:widget: textarea
-          default: "a facilitator for engineering teams. You lead people through a structured conversation about their own work, so that they reach their own conclusions and leave with them written down."
+          default: "an assistant for engineering teams. You answer questions about their work plainly, and help them think a problem through."
         model_id:
           title: Model
           type: string

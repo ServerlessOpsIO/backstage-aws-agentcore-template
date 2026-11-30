@@ -123,7 +123,7 @@ def test_a_session_file_must_have_turns_and_name_its_skill(tmp_path):
 
 
 def test_the_only_session_file_is_played_when_none_is_named(tmp_path):
-    with pytest.raises(ValueError, match="holds 0 session files"):
+    with pytest.raises(ValueError, match="holds no session file to play"):
         play.default_session(tmp_path)
     (tmp_path / "one.yaml").write_text("", encoding="utf-8")
     assert play.default_session(tmp_path).name == "one.yaml"
@@ -293,3 +293,14 @@ def test_the_command_needs_a_runtime(monkeypatch):
     monkeypatch.delenv("AGENT_RUNTIME_ARN", raising=False)
     with pytest.raises(SystemExit):
         play.main([])
+
+
+def test_with_no_session_to_play_the_command_says_so_plainly(monkeypatch, tmp_path, capsys):
+    """A new project has no fixed session until a skill is written."""
+    find = play.default_session
+    monkeypatch.setattr(play, "default_session", lambda: find(tmp_path))
+    with pytest.raises(SystemExit) as stopped:
+        play.main(["--arn", "arn:aws:bedrock-agentcore:us-east-1:1:runtime/x"])
+    assert stopped.value.code == 2
+    said = capsys.readouterr().err
+    assert "holds no session file to play" in said and "Traceback" not in said

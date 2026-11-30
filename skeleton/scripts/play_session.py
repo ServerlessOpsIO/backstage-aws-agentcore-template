@@ -57,6 +57,8 @@ STRUCTURAL, BEHAVIOURAL = "structural", "behavioural"
 def default_session(folder=SESSIONS):
     """Return the session file to play when none is named: the only one there is."""
     found = sorted(Path(folder).glob("*.yaml"))
+    if not found:
+        raise ValueError(f"{folder} holds no session file to play")
     if len(found) != 1:
         raise ValueError(f"{folder} holds {len(found)} session files: name one with --session")
     return found[0]
@@ -329,7 +331,11 @@ def main(argv=None):
     if not args.arn:
         parser.error("set AGENT_RUNTIME_ARN or pass --arn")
 
-    spec, schema = load_session(args.session or default_session())
+    try:
+        spec, schema = load_session(args.session or default_session())
+    except (ValueError, sch.SchemaError, OSError) as problem:
+        # A new project has no fixed session: one is written for each skill.
+        parser.error(f"{problem}. See docs/handbook/10-guided-sessions.md, \"Playing a fixed session\".")
     results = play(spec, aws_sender(args.arn, f"play-{uuid.uuid4()}"))
     found = checks(spec, schema, results)
     report = report_of(found)

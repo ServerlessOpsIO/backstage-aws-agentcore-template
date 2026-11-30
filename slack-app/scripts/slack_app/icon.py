@@ -10,7 +10,7 @@ from pathlib import Path
 from slack_app import SlackAppError
 
 # The icon is the one of these that exists.
-ICON_FILES = ("slack/icon.png", "slack/icon.jpg")
+ICON_FILES = ("apps/slack/icon.png", "apps/slack/icon.jpg")
 # Slack asks for a square image between these sizes.
 MIN_SIDE = 512
 MAX_SIDE = 2000

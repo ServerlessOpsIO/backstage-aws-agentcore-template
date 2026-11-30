@@ -278,7 +278,7 @@ settings under **Event Subscriptions**.
 
 To stop ${{ values.slack_app_name }} answering without removing anything:
 
-1. Set `event_request_url` to `""` in `slack/settings.json`.
+1. Set `event_request_url` to `""` in `apps/slack/settings.json`.
 2. Merge to `main`. The Slack app workflow sends the app definition without its events,
    and Slack stops sending them.
 

@@ -185,7 +185,7 @@ def _set_icon(context, token, app_id):
         return
     path, content_type, data = found
     context.api.set_icon(token, app_id, path.name, content_type, data)
-    context.note(f"The app's icon was set from slack/{path.name}.")
+    context.note(f"The app's icon was set from apps/slack/{path.name}.")
 
 
 def check(context, args):

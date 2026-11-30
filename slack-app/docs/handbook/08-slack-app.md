@@ -17,17 +17,17 @@ The receiving service relies on this to continue a thread without a mention.
 
 | File | Purpose |
 | --- | --- |
-| `slack/manifest.yaml` | The app definition: name, bot user, permissions and events. The single source of truth. |
-| `slack/settings.json` | The event delivery address, `event_request_url`. |
-| `slack/icon.jpg` or `slack/icon.png` | The app's icon. Optional, and not created with the project. |
-| `slack/manifest.schema.json` | A copy of Slack's published schema for app definitions, used by the check. |
+| `apps/slack/manifest.yaml` | The app definition: name, bot user, permissions and events. The single source of truth. |
+| `apps/slack/settings.json` | The event delivery address, `event_request_url`. |
+| `apps/slack/icon.jpg` or `apps/slack/icon.png` | The app's icon. Optional, and not created with the project. |
+| `apps/slack/manifest.schema.json` | A copy of Slack's published schema for app definitions, used by the check. |
 | `scripts/slack_app/` | The program the pipeline runs around Slack's GitHub Action: `pipenv run slack-app <command>`. |
 | `.github/workflows/slack-app.yml` | The `Slack app` workflow. See [CI/CD pipeline](05-ci-cd.md#the-slack-app-workflow). |
 
-The pipeline makes the app in Slack match `slack/manifest.yaml`. **Do not change the app in
+The pipeline makes the app in Slack match `apps/slack/manifest.yaml`. **Do not change the app in
 the Slack console.** A change made there is undone by the next run, at most a day later.
 
-If `event_request_url` is emptied, the events listed in `slack/manifest.yaml` are not sent
+If `event_request_url` is emptied, the events listed in `apps/slack/manifest.yaml` are not sent
 to Slack, because Slack does not accept events without an address, and ${{ values.slack_app_name }} stops
 answering. The permissions are still sent.
 
@@ -91,7 +91,7 @@ the [first-time setup of Slack messaging](09-slack-messaging.md#first-time-setup
 
 When the app is created, nothing is answering at its event delivery address yet, so Slack
 has not verified the address and sends no events. If the `create` run fails because Slack
-refuses the unverified address, set `event_request_url` to `""` in `slack/settings.json`,
+refuses the unverified address, set `event_request_url` to `""` in `apps/slack/settings.json`,
 merge, run `create` again, and put the address back once the receiving service is deployed.
 
 ### Being told about failures
@@ -133,7 +133,7 @@ and writes the new app's values to GitHub, not to your machine.
 
 ## Changing the app
 
-1. Edit `slack/manifest.yaml` on a branch.
+1. Edit `apps/slack/manifest.yaml` on a branch.
 2. Every permission and every event needs a comment on its line giving its reason. The
    check fails without one.
 3. Check it locally:
@@ -152,7 +152,7 @@ file.
 
 ## Changing the icon
 
-The icon is `slack/icon.jpg` or `slack/icon.png`; keep only one. It must be a square PNG or
+The icon is `apps/slack/icon.jpg` or `apps/slack/icon.png`; keep only one. It must be a square PNG or
 JPEG between 512 and 2,000 pixels on each side. `pipenv run slack-app check` checks this.
 
 Add or replace the file and merge to `main`. The `apply` job uploads it every time it runs, so an
@@ -191,8 +191,8 @@ removed permission until it is next installed is not known.
 The address is set: it is the receiving service's, `https://${{ values.slack_hostname }}/slack/events`. These steps
 apply if it is ever emptied and put back, or changed.
 
-1. Set `event_request_url` in `slack/settings.json` to the service's `https://` address.
-2. Merge to `main`. The run sends the address and the events in `slack/manifest.yaml`.
+1. Set `event_request_url` in `apps/slack/settings.json` to the service's `https://` address.
+2. Merge to `main`. The run sends the address and the events in `apps/slack/manifest.yaml`.
 3. Verify the address once by hand: in the app's settings open **App Manifest** and follow
    Slack's prompt to verify the URL. The service must be answering Slack's verification
    request at that moment. Until this is done Slack delivers no events.
@@ -275,7 +275,7 @@ summary gives the new app's ID.
 
 ## Refreshing Slack's schema
 
-`slack/manifest.schema.json` is an unmodified copy of
+`apps/slack/manifest.schema.json` is an unmodified copy of
 `schemas/manifest.schema.2.0.0.json` from <https://github.com/slackapi/manifest-schema> at
 commit `7ec398e7edfbd2b3614c3e932c1a20c79d58177e`. It checks structure, types and lengths.
 It does not know which permission and event names are real; Slack's validation does that.

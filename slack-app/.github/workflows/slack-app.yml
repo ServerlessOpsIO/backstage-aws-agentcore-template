@@ -1,6 +1,6 @@
 name: Slack app
 {% raw %}
-# Keeps the project's Slack app in step with slack/manifest.yaml.
+# Keeps the project's Slack app in step with apps/slack/manifest.yaml.
 # Described in docs/handbook/05-ci-cd.md and docs/handbook/08-slack-app.md.
 #
 # This workflow is separate from Main and Branches on purpose: neither can
@@ -20,7 +20,7 @@ on:
         default: apply
   push:
     paths:
-      - 'slack/**'
+      - 'apps/slack/**'
       - 'scripts/slack_app/**'
       - '.github/workflows/slack-app.yml'
   schedule:
@@ -163,7 +163,7 @@ jobs:
           SLACK_ACTION_RETRY_AFTER: ${{ fromJSON(steps.slack.outputs.response || '{}').retryAfter }}
         run: pipenv run slack-app result --method apps.manifest.update
 
-      # Uploads slack/icon.jpg or slack/icon.png. The program does this itself:
+      # Uploads apps/slack/icon.jpg or apps/slack/icon.png. The program does this itself:
       # Slack's action cannot upload a file.
       - name: Set the app's icon
         id: icon

@@ -15,12 +15,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def root(tmp_path):
     """A copy of the committed slack/ directory that a test can change."""
-    shutil.copytree(REPO_ROOT / "slack", tmp_path / "slack")
+    shutil.copytree(REPO_ROOT / "apps" / "slack", tmp_path / "apps" / "slack")
     return tmp_path
 
 
 def manifest_path(root):
-    return root / "slack" / "manifest.yaml"
+    return root / "apps" / "slack" / "manifest.yaml"
 
 
 def change_manifest(root, change):
@@ -37,7 +37,7 @@ def change_manifest(root, change):
 
 
 def set_address(root, address):
-    (root / "slack" / "settings.json").write_text(json.dumps({"event_request_url": address}))
+    (root / "apps" / "slack" / "settings.json").write_text(json.dumps({"event_request_url": address}))
 
 
 def problems(root):
@@ -53,7 +53,7 @@ def test_the_committed_definition_passes():
 
 
 def test_the_committed_definition_asks_for_the_planned_scopes_and_events():
-    manifest = yaml.safe_load((REPO_ROOT / "slack" / "manifest.yaml").read_text())
+    manifest = yaml.safe_load((REPO_ROOT / "apps" / "slack" / "manifest.yaml").read_text())
     assert manifest["oauth_config"]["scopes"]["bot"] == [
         "app_mentions:read", "chat:write", "im:history", "channels:history", "groups:history",
         "reactions:write", "users:read", "files:write",
@@ -197,7 +197,7 @@ def test_an_address_over_the_length_limit_is_reported(root):
 
 
 def test_a_missing_address_setting_is_reported(root):
-    (root / "slack" / "settings.json").write_text("{}")
+    (root / "apps" / "slack" / "settings.json").write_text("{}")
     assert "event_request_url: is required" in problems(root)
 
 
@@ -219,7 +219,7 @@ def test_a_file_that_is_not_yaml_is_reported(root):
 
 
 def test_a_settings_file_that_is_not_json_is_reported(root):
-    (root / "slack" / "settings.json").write_text("{not json")
+    (root / "apps" / "slack" / "settings.json").write_text("{not json")
     assert "settings.json: is not valid JSON" in problems(root)
 
 

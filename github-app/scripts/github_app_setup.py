@@ -6,7 +6,7 @@
 GitHub will not create an app without a person agreeing in a browser, so this
 is run by hand, once, by an owner of the organisation. It:
 
-1. opens a page on this computer that sends github/manifest.json to GitHub;
+1. opens a page on this computer that sends apps/github/manifest.json to GitHub;
 2. waits while you choose "Create GitHub App" there;
 3. takes the app's client ID and its first private key from GitHub;
 4. stores the client ID as this repository's variable X_GITHUB_APP_CLIENT_ID and
@@ -45,7 +45,7 @@ import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MANIFEST = ROOT / "github" / "manifest.json"
+MANIFEST = ROOT / "apps" / "github" / "manifest.json"
 
 DEFAULT_ORG = "${{ values.github_org }}"
 CLIENT_ID_VARIABLE = "X_GITHUB_APP_CLIENT_ID"

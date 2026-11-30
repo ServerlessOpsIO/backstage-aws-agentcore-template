@@ -68,7 +68,7 @@ records. See [Guided sessions](10-guided-sessions.md).
 
 ## The Slack app
 
-- A Slack app for the agent, named ${{ values.slack_app_name }}. Its definition is `slack/manifest.yaml`.
+- A Slack app for the agent, named ${{ values.slack_app_name }}. Its definition is `apps/slack/manifest.yaml`.
 - A workflow that checks the definition on branches, applies it to Slack when it changes on
   `main`, reapplies it once a day, and creates the app only when started by hand.
 - The app's ID, signing secret, client ID, client secret and bot token stored as GitHub

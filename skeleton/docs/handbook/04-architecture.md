@@ -80,7 +80,7 @@ src/handlers/         # The Lambda functions of the Slack receiving service
 └── CleanUpSlackMessage/
 data/handlers/        # Sample events and schemas for the functions
 openapi.yaml          # The one route of the public address
-slack/                # The Slack app's definition
+apps/slack/           # The Slack app's definition
 scripts/slack_app/    # The program that applies the definition to Slack
 Pipfile               # Dependencies: the agent's in [packages]; test tools and what the
                       # functions import in [dev-packages]
@@ -88,7 +88,7 @@ Pipfile               # Dependencies: the agent's in [packages]; test tools and 
 Pipfile               # Dependencies: runtime in [packages], test tools in [dev-packages]
 {%- endif %}
 {%- if values.enable_github %}
-github/manifest.json  # The agent's GitHub App: its name and its three permissions
+apps/github/manifest.json  # The agent's GitHub App: its name and its three permissions
 scripts/github_app_setup.py  # Creates the app and stores its client ID and key
 {%- endif %}
 Pipfile.lock          # Exact versions that CI and the image install

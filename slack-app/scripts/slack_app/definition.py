@@ -1,7 +1,7 @@
 """Reads the app definition, checks it without contacting Slack, and builds the manifest.
 
-The app definition is slack/manifest.yaml. The event delivery address is
-`event_request_url` in slack/settings.json. The built manifest is the JSON that
+The app definition is apps/slack/manifest.yaml. The event delivery address is
+`event_request_url` in apps/slack/settings.json. The built manifest is the JSON that
 is sent to Slack.
 """
 
@@ -15,9 +15,9 @@ from jsonschema import Draft7Validator
 
 from slack_app import SlackAppError
 
-MANIFEST_FILE = "slack/manifest.yaml"
-SETTINGS_FILE = "slack/settings.json"
-SCHEMA_FILE = "slack/manifest.schema.json"
+MANIFEST_FILE = "apps/slack/manifest.yaml"
+SETTINGS_FILE = "apps/slack/settings.json"
+SCHEMA_FILE = "apps/slack/manifest.schema.json"
 
 MAX_NAME = 35
 MAX_DESCRIPTION = 140

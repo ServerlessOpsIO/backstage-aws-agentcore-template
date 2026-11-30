@@ -68,7 +68,7 @@ as Markdown and one YAML file.
   replaces the skeleton's, adding the development packages the Slack code needs. Regenerate
   both lock files together when a dependency changes.
 
-- `github-access/`: all of the generated agent's GitHub code, copied over the project only when
+- `github-app/`: all of the generated agent's GitHub code, copied over the project only when
   GitHub access is selected: the tools that read repositories, the code that publishes, the
   GitHub client they share (`src/common/common/github/`), the manifest of the agent's GitHub App,
   the command that creates the app, their tests and a handbook page. Its resources are in
@@ -77,7 +77,7 @@ as Markdown and one YAML file.
 
   The skeleton's session engine knows nothing of GitHub. `skeleton/src/agent/main.py` looks for
   optional parts by name (`OPTIONAL_PARTS`) and attaches the ones it finds to each request.
-  `github-access/src/agent/repositories.py` and `publishing.py` are the two there are. A further
+  `github-app/src/agent/repositories.py` and `publishing.py` are the two there are. A further
   optional capability is added the same way: a module in an overlay, and its name in that
   list.
 
@@ -85,7 +85,7 @@ as Markdown and one YAML file.
   in every project's `Pipfile`. Both are in the image anyway, brought in by other packages,
   and declaring them always keeps the template to two lock files.
 
-Files under `skeleton/`, `pipeline/`, `slack-app/` and `github-access/` are rendered by the scaffolder, so `${{ values.* }}`
+Files under `skeleton/`, `pipeline/`, `slack-app/` and `github-app/` are rendered by the scaffolder, so `${{ values.* }}`
 and `{% ... %}` are template syntax. GitHub Actions expressions in the workflows are wrapped in
 `{% raw %}`.
 

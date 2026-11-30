@@ -610,7 +610,7 @@ spec:
         copyWithoutTemplating:
           - Pipfile.lock
           - scripts/**
-          - slack/manifest.schema.json
+          - apps/slack/manifest.schema.json
           - data/**
           - src/handlers/**
           - src/common/common/**
@@ -632,12 +632,12 @@ spec:
     # request, the manifest of the agent's GitHub App and the command that
     # creates the app, their tests, and a handbook page. Publishing stays off
     # until the app exists.
-    - id: create-github-access
+    - id: create-github-app
       if: ${{ parameters.enable_github }}
       name: Add GitHub access
       action: fetch:template
       input:
-        url: ./github-access
+        url: ./github-app
         replace: true
         values:
           component_name: ${{ parameters.component_name }}

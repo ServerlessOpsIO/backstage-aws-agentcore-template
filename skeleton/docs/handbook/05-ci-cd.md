@@ -71,8 +71,9 @@ from. Neither builds, tests or deploys the agent.
 
 Both render Mermaid diagrams at build time, and fail when a diagram does not render.
 
-They use the `AWS_CICD_ACCOUNT_ID` and `DEPLOYMENT_ACCOUNT_ID` secrets, as the other
-workflows do, and the variable `TECHDOCS_BUCKET`: the name of the S3 bucket TechDocs are
+They publish with a role in the CI/CD account, where the bucket is, so they use the
+`AWS_CICD_ACCOUNT_ID` secret and not `DEPLOYMENT_ACCOUNT_ID`. They also use the variable
+`TECHDOCS_BUCKET`: the name of the S3 bucket TechDocs are
 stored in. It is a variable of the GitHub organization, so there is nothing to set in this
 repository. If the publish step fails saying the variable is not set, the organization's
 variable is not shared with this repository.
@@ -81,8 +82,9 @@ variable is not shared with this repository.
 component's published documentation with that branch's, until `main` is next published.
 Run `Techdocs - Docs` by hand on `main` to put it back.
 
-The two files are copies of the workflows in the `backstage-app` repository. Take changes
-from there.
+The two files come from the workflows in the `backstage-app` repository, with one
+difference: there the bucket is in the account the project deploys to, and here it is in
+the CI/CD account. Keep that difference when taking changes from there.
 
 ## Branch stacks
 

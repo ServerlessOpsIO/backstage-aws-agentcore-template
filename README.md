@@ -58,8 +58,10 @@ as Markdown and one YAML file.
 - `template-general.yaml`: the Backstage scaffolder template definition
 - `skeleton/`: files copied into the generated project
 - `pipeline/`: GitHub Actions workflows and the ECR repository policy used by the generated
-  project. `techdocs-docs.yml` and `techdocs-specs.yml` are copies of the workflows in
-  `backstage-app`, and are copied into a project without being rendered
+  project. `techdocs-docs.yml` and `techdocs-specs.yml` come from the workflows in
+  `backstage-app` and are copied into a project without being rendered. They differ from the
+  originals in one place: they publish with a role in the CI/CD account, where the TechDocs
+  bucket is, and not in the account the project deploys to
 - `slack-app/`: the Slack app and the receiving service's code, tests and handbook pages, copied
   over the project only when the Slack front end is selected. The receiving service's resources
   are in `skeleton/template.yaml`, inside `{% if values.enable_slack_app %}`. Its `Pipfile.lock`

@@ -232,7 +232,7 @@ def store(app, repository, gh=gh):
     if not gh(["variable", "set", CLIENT_ID_VARIABLE, *repository], app["client_id"]):
         raise SetupError(
             f"The key is stored, but the client ID could not be stored as {CLIENT_ID_VARIABLE}. "
-            f"Set it by hand: gh variable set {CLIENT_ID_VARIABLE} --body {app['client_id']}")
+            f"Set it by hand: {' '.join(['gh', 'variable', 'set', CLIENT_ID_VARIABLE, '--body', app['client_id'], *repository])}")
 
 
 # --- the commands -------------------------------------------------------------

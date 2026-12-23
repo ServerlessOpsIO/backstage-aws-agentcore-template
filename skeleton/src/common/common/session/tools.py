@@ -8,9 +8,16 @@ kind's fields. Each tool reads the record from the agent's state, applies one
 change through record.py, saves it, and answers with a short sentence the
 model acts on.
 
-The model is offered only the tools of the current stage. The rules are kept
-here and in record.py, whatever the model was told. A refused call answers
+Only the tools of the current stage are on offer (see tools_for). The rules are
+kept here and in record.py, whatever the model was told. A refused call answers
 with the reason and is not an error.
+
+Nothing here knows which framework runs the model. A tool is described as a
+Tool: its name, what it is for, the JSON Schema of its arguments, and a
+function that takes the arguments and answers with a sentence. The agent turns
+each into whatever its framework takes, and keeps the model to the tools that
+current_tools says are on offer: by showing it only those, or by refusing a
+call to any other.
 
 Nothing in this module logs what a tool was given or what it answered: both
 hold what people said. A failure is logged by its type alone.
@@ -19,9 +26,8 @@ hold what people said. A failure is logged by its type alone.
 import functools
 import inspect
 import logging
-
-from strands import tool
-from strands.tools.tools import PythonAgentTool
+import re
+from dataclasses import dataclass
 
 from common.session import record as rec
 from common.session import render
@@ -47,13 +53,27 @@ STATIC_TOOLS = (START,) + SESSION_TOOLS
 
 # What the model is told to do with a repository file once it has read it.
 AFTER_READING = (
-    "This content will not be shown to you again: record what matters now, with hold_finding."
+    "This content may not stay in the conversation: record what matters now, with hold_finding."
 )
 
 SOMETHING_WENT_WRONG = (
     "That could not be done because of a fault, not because of what was asked. "
     "Tell the participants it was not recorded and carry on."
 )
+
+
+@dataclass(frozen=True)
+class Tool:
+    """One tool, as the model is to be given it.
+
+    schema is the JSON Schema of the arguments, an object. call takes the
+    arguments by name and returns the sentence the model is answered with.
+    """
+
+    name: str
+    description: str
+    schema: dict
+    call: object
 
 
 def add_tool(kind_name):
@@ -159,7 +179,8 @@ class Turn:
     # --- starting -------------------------------------------------------------
 
     def _skill(self, name):
-        name = (name or "").strip()
+        # A framework may list a skill under a longer name, as plugin:name.
+        name = (name or "").strip().rsplit(":", 1)[-1]
         if name in self.skills:
             return name
         if len(self.skills) == 1:
@@ -171,7 +192,7 @@ class Turn:
         """Start a session with one of your skills. Use only when someone asks for one.
 
         Args:
-            skill: The name of the skill the session uses, as given under AVAILABLE SKILLS.
+            skill: The name of the skill the session uses, as it is listed for you.
             subject: The name of what the session is about, as the person gave it.
         """
         skill = self._skill(skill)
@@ -448,17 +469,9 @@ class Turn:
 
     # --- the tools made from session.yaml -------------------------------------
 
-    def _run(self, call, tool_use):
-        answer = call(dict(tool_use.get("input") or {}))
-        return {"toolUseId": tool_use["toolUseId"], "status": "success", "content": [{"text": answer}]}
-
     def _entry_tool(self, name, description, properties, required, call):
-        spec = {
-            "name": name,
-            "description": description,
-            "inputSchema": {"json": {"type": "object", "properties": properties, "required": required}},
-        }
-        return PythonAgentTool(name, spec, lambda tool_use, **_: self._run(call, tool_use))
+        schema = {"type": "object", "properties": properties, "required": required}
+        return Tool(name, description, schema, lambda **values: call(values))
 
     def entry_tools(self, schema):
         """Return the add and update tools for every kind of entry in a schema, by name."""
@@ -509,32 +522,79 @@ def _property(field, schema):
     return {"type": "string", "description": field.description}
 
 
-def make_tools(turn, extra=None):
-    """Return the tools every skill shares, as {name: tool}, bound to one request's Turn.
+# --- a function as a tool ---------------------------------------------------------
 
-    The tools for a skill's entries are added by current_tools, once there is a
-    session to say which skill is in use. extra adds tools kept elsewhere, by
-    name: the two that read a repository, which are GitHub's own, and any of an
-    optional part of the agent. A finding can be held only where a repository
-    can be read, so hold_finding is made only when the reading tools are given.
+_JSON_TYPES = {str: "string", bool: "boolean", int: "integer", float: "number",
+               dict: "object", list: "array"}
+_ARGUMENT = re.compile(r"^\s*(\w+):\s*(.+)$")
+
+
+def _described(function):
+    """Return a function's description and its arguments' descriptions, from its docstring.
+
+    The description is everything before a line "Args:". Each argument is on a
+    line of its own after it, as "name: what it is".
     """
-    tools = {name: tool(getattr(turn, name)) for name in STATIC_TOOLS}
+    text = inspect.getdoc(function) or ""
+    description, _, arguments = text.partition("\nArgs:")
+    found = {}
+    for line in arguments.splitlines():
+        match = _ARGUMENT.match(line)
+        if match:
+            found[match.group(1)] = match.group(2).strip()
+    return " ".join(description.split()), found
+
+
+def function_tool(name, function):
+    """Make a Tool from a function: its type hints and docstring become the tool's description.
+
+    A tool is then written as an ordinary function with a docstring. An
+    argument with a default may be left out by the model; one without a type
+    hint is taken as text.
+    """
+    description, described = _described(function)
+    properties, required = {}, []
+    for parameter in inspect.signature(function).parameters.values():
+        properties[parameter.name] = {"type": _JSON_TYPES.get(parameter.annotation, "string")}
+        if parameter.name in described:
+            properties[parameter.name]["description"] = described[parameter.name]
+        if parameter.default is inspect.Parameter.empty:
+            required.append(parameter.name)
+        elif parameter.default is not None:
+            properties[parameter.name]["default"] = parameter.default
+    schema = {"type": "object", "properties": properties, "required": required}
+    return Tool(name, description, schema, function)
+
+
+def make_tools(turn, extra=None):
+    """Return the tools every skill shares, as {name: Tool}, bound to one request's Turn.
+
+    The tools for a skill's entries are apart, in turn.entry_tools: current_tools
+    adds them once there is a session to say which skill is in use. extra adds
+    tools kept elsewhere, by name, as plain functions: the two that read a
+    repository, which are GitHub's own, and any of an optional part of the
+    agent. A finding can be held only where a repository can be read, so
+    hold_finding is made only when the reading tools are given.
+
+    An agent with no skills has no session to lead, and is given none of a
+    session's tools.
+    """
+    session = STATIC_TOOLS if turn.skills else ()
+    tools = {name: function_tool(name, getattr(turn, name)) for name in session}
     for name, function in (extra or {}).items():
-        tools[name] = tool(function)
-    if all(name in tools for name in READING_TOOLS):
-        tools["hold_finding"] = tool(turn.hold_finding)
+        tools[name] = function_tool(name, function)
+    if turn.skills and all(name in tools for name in READING_TOOLS):
+        tools["hold_finding"] = function_tool("hold_finding", turn.hold_finding)
     return tools
 
 
 def current_tools(turn, tools, record, always=()):
-    """Return {name: tool} for exactly what the model is offered for the record as it stands.
+    """Return {name: Tool} for exactly what is on offer for the record as it stands.
 
-    always names tools that are offered whatever the session's state. An agent
-    with no skills has no session to start, so it is not offered start_session.
+    tools is what make_tools returned. always names tools that are on offer
+    whatever the session's state.
     """
     available = dict(tools)
     if record is not None:
         available.update(turn.entry_tools(record.schema))
-    if not turn.skills:
-        available.pop(START, None)
     return {name: available[name] for name in tools_for(record) + tuple(always) if name in available}

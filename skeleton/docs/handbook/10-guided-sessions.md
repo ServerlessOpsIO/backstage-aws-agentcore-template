@@ -18,7 +18,7 @@ to check that a change has not broken anything.
 | A skill | `src/agent/skills/<name>/` | What one kind of session is about: its stages, what the participants give in each, the questions to ask, and what the agent must leave to them. No word about who the agent is. **Yours.** |
 | A fixed session | `data/sessions/<name>.yaml` | A made-up conversation that exercises the skill, to play against the deployed agent. **Yours.** |
 | The shared guide | `src/common/common/session/guide.md` | How any session is led: starting, moving between stages, hints, notes, staying quiet, finishing, reading a repository. Change it when every skill should be led differently. |
-| The session engine | `src/common/common/session/`, and `main.py`, `prompt.py` and `loader.py` in `src/agent/` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
+| The session engine | `src/common/common/session/`, and `main.py`, `prompt.py`, `loader.py`, `harness.py` and `harness.md` in `src/agent/` | The session record, the tools, the document, and the request loop. A new kind of session needs no change here. |
 
 ## What people talking to the agent need to know
 

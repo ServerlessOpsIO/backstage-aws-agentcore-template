@@ -93,9 +93,12 @@ A tool that records what participants give in a session needs no code: name the 
 entry in the skill's `session.yaml` and the tool is made from it. See
 [Guided sessions](10-guided-sessions.md#the-session-file).
 
-For any other tool, write a function with type hints and a docstring that describes it and
-its arguments, and add it to `OWN_TOOLS` in `src/agent/main.py` under the name the model
-should call it by. It is offered on every call to the model, in and out of a session. Say
+For any other tool, write a function that returns a sentence for the model, with type hints
+and a docstring, and add it to `OWN_TOOLS` in `src/agent/main.py` under the name the model
+should call it by. The docstring describes the tool; after a line `Args:`, one line for each
+argument, as `name: what it is`, describes the arguments. An argument is text, a number, a
+true-or-false, a list or an object, by its type hint, and may be left out by the model when
+it has a default. It is offered on every call to the model, in and out of a session. Say
 when to use it in the skill or in `src/common/common/session/guide.md`. If the tool calls an AWS
 service, add a statement to `AgentExecutionRole` in `template.yaml` scoped to the resources
 it uses. What a tool is given and what it answers must not be logged.

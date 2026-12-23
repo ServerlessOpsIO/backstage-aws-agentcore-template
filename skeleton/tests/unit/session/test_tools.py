@@ -1,6 +1,9 @@
-"""Unit tests for the tools the model calls."""
+"""Unit tests for the tools the model calls.
 
-import asyncio
+They are tested as the engine describes them, apart from any framework. What
+the agent's framework makes of them is tested with the agent (test_harness.py).
+"""
+
 import logging
 
 import pytest
@@ -48,12 +51,8 @@ def reviewed(turn):
 
 
 def call(tool, **arguments):
-    """Call a tool made from session.yaml the way the framework does, and return its words."""
-    async def run():
-        return [event async for event in tool.stream({"toolUseId": "t1", "input": arguments}, {})]
-    result = asyncio.run(run())[-1].tool_result
-    assert result["toolUseId"] == "t1" and result["status"] == "success"
-    return result["content"][0]["text"]
+    """Call a tool with the arguments a model would give it, and return its words."""
+    return tool.call(**arguments)
 
 
 # --- which tools are offered -----------------------------------------------------
@@ -164,16 +163,16 @@ def test_each_kind_has_an_add_and_an_update_tool_with_its_fields(turn):
     made = turn.entry_tools(example.SCHEMA)
     assert set(made) == {f"{verb}_{kind}" for verb in ("add", "update") for kind in example.SCHEMA.kinds}
 
-    add = made["add_finding"].tool_spec
-    assert add["name"] == "add_finding"
-    assert add["description"] == "Record a finding a participant named. Never one of your own."
-    schema = add["inputSchema"]["json"]
-    assert schema["required"] == ["part", "text"]
+    add = made["add_finding"]
+    assert add.name == "add_finding"
+    assert add.description == "Record a finding a participant named. Never one of your own."
+    schema = add.schema
+    assert schema["type"] == "object" and schema["required"] == ["part", "text"]
     assert schema["properties"]["level"]["enum"] == ["high", "low"]
     assert schema["properties"]["level"]["description"] == "How serious the participants say it is."
     assert "identifier of a part, such as P1" in schema["properties"]["part"]["description"]
 
-    update = made["update_fix"].tool_spec["inputSchema"]["json"]
+    update = made["update_fix"].schema
     assert update["required"] == ["id"] and "such as FX1" in update["properties"]["id"]["description"]
     assert update["properties"]["findings"] == {
         "type": "array", "items": {"type": "string"},
@@ -386,7 +385,68 @@ def test_a_finding_is_held_by_the_session_s_own_tool(turn, state):
         "Recorded. State it now as a fact")
 
 
-def test_an_agent_with_no_skills_is_not_offered_a_session_to_start(state):
+def test_an_agent_with_no_skills_is_given_none_of_a_session_s_tools(state):
     turn = Turn(state, ANA, {}, today="2026-11-22")
     static = tools.make_tools(turn, extra={name: (lambda repository: "") for name in tools.READING_TOOLS})
+    assert set(static) == set(tools.READING_TOOLS)  # no start_session, and no hold_finding
     assert set(tools.current_tools(turn, static, None)) == set(tools.READING_TOOLS)
+
+
+def test_a_skill_may_be_named_as_a_framework_lists_it(state):
+    said = turn_for(state).start_session(f"agent:{example.SKILL}", "Login service")
+    assert said.startswith('Session started on "Login service".')
+    assert load(state)["skill"] == example.SKILL
+
+
+# --- a function as a tool -----------------------------------------------------------------
+
+
+def test_a_function_becomes_a_tool_described_by_its_type_hints_and_docstring():
+    def look_up(name: str, limit: int, exact: bool = False, note=None) -> str:
+        """Look a thing up
+        by its name.
+
+        Args:
+            name: What it is called.
+            limit: How many to return.
+            exact: Whether the name must match whole.
+        """
+        return f"{name}/{limit}/{exact}"
+
+    made = tools.function_tool("look_up", look_up)
+    assert made.name == "look_up" and made.description == "Look a thing up by its name."
+    assert made.schema == {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "description": "What it is called."},
+            "limit": {"type": "integer", "description": "How many to return."},
+            "exact": {"type": "boolean", "description": "Whether the name must match whole.",
+                      "default": False},
+            "note": {"type": "string"},
+        },
+        "required": ["name", "limit"],
+    }
+    assert made.call(name="a", limit=2) == "a/2/False"
+
+
+def test_the_shared_tools_are_described_from_their_own_docstrings(turn):
+    made = tools.make_tools(turn)
+    assert made["complete_stage"].schema == {"type": "object", "properties": {}, "required": []}
+    assert made["complete_stage"].description.startswith("Mark the current stage complete")
+    resolve = made["resolve_change"].schema
+    assert resolve["required"] == ["confirmed"] and resolve["properties"]["confirmed"]["type"] == "boolean"
+    assert "True when the message does not object." in resolve["properties"]["confirmed"]["description"]
+    hint = made["give_hint"].schema
+    assert hint["required"] == ["point"] and set(hint["properties"]) == {"point", "about"}
+    assert "session" not in made["add_note"].schema["properties"]  # the record is not an argument
+    for name, made_tool in made.items():
+        assert made_tool.description and "Args:" not in made_tool.description, name
+        for argument, described in made_tool.schema["properties"].items():
+            assert described.get("description"), f"{name}.{argument}"
+
+
+def test_a_shared_tool_is_called_with_the_model_s_arguments(turn, state):
+    made = tools.make_tools(turn)
+    assert call(made["add_open_question"], text="Who owns it?").startswith("Recorded as Q1, an open question")
+    assert call(made["go_to_stage"], stage="nowhere").startswith("Not done.")
+    assert call(made["go_to_stage"]) == tools.SOMETHING_WENT_WRONG  # an argument the model left out

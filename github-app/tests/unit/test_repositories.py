@@ -18,7 +18,7 @@ from common.session import tools
 from common.session.record import Record
 from test_github import ORG, FakeGitHub
 from test_main import (  # noqa: F401  (fixtures, and the helpers that drive a request)
-    context, model, records, remembered, say, start,
+    context, invoke, model, not_on_offer, own_tools, records, remembered, say, start,
 )
 
 
@@ -99,9 +99,10 @@ def test_the_reading_guide_names_only_tools_that_exist_and_not_the_agent():
 
 
 def test_the_guide_reaches_the_model_after_the_shared_guide(test_skill):
-    text = prompt.build_system_prompt(None, extensions=[part()])
+    text = prompt.build_system_prompt(skills=example.SKILLS, extensions=[part()])
     assert text.index("# LEADING A SESSION") < text.index("## Reading a repository")
-    assert "## Reading a repository" not in prompt.build_system_prompt(None, extensions=[part(org="")])
+    assert "## Reading a repository" not in prompt.build_system_prompt(
+        skills=example.SKILLS, extensions=[part(org="")])
 
 
 # --- a whole request, through the entry point -------------------------------------
@@ -116,12 +117,16 @@ def test_the_repository_tools_are_offered_and_only_its_name_and_a_count_are_logg
     say(model,
         [("list_repository_files", {"repository": "url-shortener"})],
         [("read_repository_file", {"repository": "url-shortener", "path": "README.md"})],
+        [("hold_finding", {"kind": "not_mentioned", "repository": "url-shortener", "file": "README.md",
+                           "fact": "It keeps links for a year."})],
         "I have read it and will compare it with what you tell me.")
-    reply = main.invoke({"prompt": "our code is in url-shortener", "speakerName": "Ana Souza"}, context)
+    reply = invoke({"prompt": "our code is in url-shortener", "speakerName": "Ana Souza"}, context)
 
     assert reply["kind"] == "answer"
-    assert {"list_repository_files", "read_repository_file"} <= set(model.calls[0]["tools"])
-    assert "hold_finding" not in model.calls[0]["tools"]  # a finding belongs to a session
+    assert {"list_repository_files", "read_repository_file"} <= set(own_tools(model.calls[0]))
+    listed, read, held = model.calls[-1].tool_results
+    assert not listed[0] and not read[0]
+    assert not_on_offer(held)  # a finding belongs to a session
     last = records.json[-1]
     assert last["repository"] == "url-shortener" and last["repositoryFilesRead"] == 1
     assert last["toolCalls"] == 2
@@ -134,11 +139,10 @@ def test_a_repository_named_only_by_the_model_is_not_read(model, context, rememb
     use(monkeypatch, hub)
 
     say(model, [("list_repository_files", {"repository": "url-shortener"})], "I could not read it.")
-    main.invoke({"prompt": "can you look at our code?", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "can you look at our code?", "speakerName": "Ana Souza"}, context)
 
     assert hub.asked == []
-    result = model.calls[-1]["messages"][-1]["content"][0]["toolResult"]["content"][0]["text"]
-    assert "No participant has named that repository" in result
+    assert "No participant has named that repository" in model.calls[-1].tool_results[-1][1]
 
 
 def test_without_an_organisation_no_repository_tool_is_offered(model, context, monkeypatch):
@@ -147,6 +151,6 @@ def test_without_an_organisation_no_repository_tool_is_offered(model, context, m
     reply = start(model, context)
 
     assert reply["kind"] == "answer"
-    assert model.calls[0]["tools"] == ["start_session"]
-    assert "## Reading a repository" not in model.calls[0]["system"]
-    assert not {"list_repository_files", "read_repository_file", "hold_finding"} & set(model.calls[1]["tools"])
+    assert "## Reading a repository" not in model.calls[0].system
+    assert "start_session" in own_tools(model.calls[0])
+    assert not {"list_repository_files", "read_repository_file", "hold_finding"} & set(own_tools(model.calls[1]))

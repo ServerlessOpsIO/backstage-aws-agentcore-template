@@ -93,7 +93,7 @@ MAX_FILE_CHARS = 30000
 MAX_FILES_PER_REQUEST = 8
 MAX_FILES_PER_SESSION = 30
 
-AFTER_READING = "This content will not be shown to you again: note what matters from it now."
+AFTER_READING = "This content may not stay in the conversation: note what matters from it now."
 CARRY_ON = "Say plainly that it could not be read, and carry on from the conversation."
 REASONS = {
     "not_found": "GitHub says there is no such public repository. It may be private, or the name may be wrong.",

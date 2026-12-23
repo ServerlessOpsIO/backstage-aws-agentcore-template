@@ -106,6 +106,7 @@ def test_the_publishing_tools_are_offered_only_after_a_finish_where_publishing_i
     finished(other, app)
     assert set(publishing.PUBLISH_TOOLS) == offered(other, app)
     assert offered(other, None) == set()  # publishing is not set up
+    assert publishing.Publishing(turn_for(other), None).tools() == {}  # and then it has no tools to list
     assert offered(FakeState(), app) == set()  # no session at all
     assert not set(publishing.PUBLISH_TOOLS) & set(tools.tools_for(load(other)))  # not the engine's own
 
@@ -118,12 +119,12 @@ def test_an_abandoned_session_is_not_offered_the_publishing_tools(state, app, tu
     assert not set(publishing.PUBLISH_TOOLS) & offered(state, app)
 
 
-def test_no_tool_speaks_of_merging_closing_or_deleting(state):
+def test_no_tool_speaks_of_merging_closing_or_deleting(state, app):
     turn = turn_for(state)
-    made = tools.make_tools(turn, extra=publishing.Publishing(turn, None).tools())
+    made = tools.make_tools(turn, extra=publishing.Publishing(turn, app).tools())
     assert set(publishing.PUBLISH_TOOLS) <= set(made)
     for name, made_tool in made.items():
-        text = (name + " " + made_tool.tool_spec["description"]).lower()
+        text = (name + " " + made_tool.description).lower()
         for word in ("merge", "close a", "delete", "force"):
             assert word not in text, name
 

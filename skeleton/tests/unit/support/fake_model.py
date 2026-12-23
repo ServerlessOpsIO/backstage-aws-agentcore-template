@@ -5,8 +5,45 @@ hooks, the tool registry and the tools themselves.
 """
 
 import json
+import re
 
 from strands.models import Model
+
+_RECORD = re.compile(r"^# (?:SESSION RECORD|THIS CONVERSATION)\n\n(.*?)(?=^# |\Z)", re.MULTILINE | re.DOTALL)
+
+
+class Call:
+    """One request for the model's next answer, as the framework sent it."""
+
+    def __init__(self, system, tools, messages):
+        self.system = system  # The system prompt.
+        self.tools = tools  # The names of the tools the model was given.
+        self.messages = messages
+
+    def _blocks(self, key):
+        return [block[key] for message in self.messages if message["role"] == "user"
+                for block in message["content"] if key in block]
+
+    @property
+    def said(self):
+        """What was sent as a person's words, oldest first."""
+        return self._blocks("text")
+
+    @property
+    def record(self):
+        """What the model was last told of the session record, or "" when nothing."""
+        told = _RECORD.search(self.system)
+        return told.group(1).strip() if told else ""
+
+    @property
+    def tool_results(self):
+        """What every tool call still in the conversation was answered with, oldest first.
+
+        Each is (whether it was an error, the text).
+        """
+        return [(result.get("status") == "error",
+                 "\n".join(block.get("text", "") for block in result["content"]))
+                for result in self._blocks("toolResult")]
 
 
 class FakeModel(Model):
@@ -14,7 +51,7 @@ class FakeModel(Model):
 
     def __init__(self, script=()):
         self.script = list(script)
-        self.calls = []  # one per model call: {"system": str, "tools": [names], "messages": [...]}
+        self.calls = []  # One Call for each call to the model.
 
     def update_config(self, **model_config):
         pass
@@ -27,11 +64,11 @@ class FakeModel(Model):
         yield  # pragma: no cover
 
     async def stream(self, messages, tool_specs=None, system_prompt=None, **kwargs):
-        self.calls.append({
-            "system": system_prompt or "",
-            "tools": [spec["name"] for spec in tool_specs or []],
-            "messages": json.loads(json.dumps(messages)),
-        })
+        self.calls.append(Call(
+            system_prompt or "",
+            [spec["name"] for spec in tool_specs or []],
+            json.loads(json.dumps(messages)),
+        ))
         step = self.script.pop(0) if self.script else "The reply."
         if isinstance(step, Exception):
             raise step

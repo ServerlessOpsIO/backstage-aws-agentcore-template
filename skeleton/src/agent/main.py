@@ -31,6 +31,7 @@ from strands.hooks import BeforeModelCallEvent
 from strands.models import BedrockModel
 from strands.tools.executors import SequentialToolExecutor
 
+import harness
 import loader
 import prompt as prompts
 from common.session import record as rec
@@ -61,9 +62,9 @@ LONG_PROMPT_TEXT = "The prompt is too long. The limit is {limit} characters."
 ERROR_TEXT = "The agent could not produce a reply. Try again later."
 
 # Tools of your own, as {name: function}. They are offered on every call to the
-# model, whether or not a session is in progress. A function's name, type hints
-# and docstring become the tool's description, as with the Strands @tool
-# decorator. See docs/handbook/07-common-tasks.md.
+# model, whether or not a session is in progress. A function's type hints and
+# docstring become the tool's description (see function_tool in
+# common/session/tools.py). See docs/handbook/07-common-tasks.md.
 OWN_TOOLS = {}
 
 # Optional parts of the agent. Each is a module beside this one that is in the
@@ -205,17 +206,6 @@ def normalise(messages):
     return messages
 
 
-def _sync_tools(agent, offered):
-    """Make the agent's tool registry hold exactly the offered tools, given as {name: tool}."""
-    registry = agent.tool_registry
-    for name in list(registry.registry):
-        if name not in offered:
-            registry.remove(name)
-    for name, offered_tool in offered.items():
-        if name not in registry.registry:
-            registry.register_tool(offered_tool)
-
-
 def _token_usage(result):
     usage = getattr(getattr(result, "metrics", None), "accumulated_usage", None) or {}
     return usage.get("inputTokens"), usage.get("outputTokens")
@@ -281,7 +271,7 @@ def _answer(agent, payload, prompt, log, now):
         )
         always = tuple(OWN_TOOLS) + tuple(
             name for extension in extensions for name in extension.offered(current))
-        _sync_tools(agent, current_tools(turn, tools, current, always=always))
+        harness.sync_tools(agent, current_tools(turn, tools, current, always=always))
 
     agent.hooks.add_callback(BeforeModelCallEvent, before_model_call)
     normalise(agent.messages)

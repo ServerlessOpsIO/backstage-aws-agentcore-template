@@ -17,7 +17,7 @@ from common.session.record import Record, Refused
 from common.session import record as rec
 from common.session import tools
 from test_main import (  # noqa: F401  (fixtures, and the helpers that drive a request)
-    context, load, model, records, remembered, say, start,
+    context, invoke, load, model, not_on_offer, own_tools, records, remembered, say, start,
 )
 
 ANA = "Ana Souza"
@@ -201,10 +201,10 @@ def test_the_publishing_guide_names_its_tools_and_not_the_agent():
     assert prompt.AGENT_NAME not in publishing.GUIDE
 
 
-def test_the_guide_reaches_the_model_after_the_shared_guide_and_before_the_skill(test_skill):
-    text = prompt.build_system_prompt(new(), extensions=[part()])
+def test_the_guide_reaches_the_model_after_the_shared_guide_and_before_the_persona(test_skill):
+    text = prompt.build_system_prompt(skills=example.SKILLS, extensions=[part()])
     assert (text.index("# LEADING A SESSION") < text.index("## Publishing to GitHub")
-            < text.index("# SKILL:"))
+            < text.index("# PERSONA"))
 
 
 # --- a whole request, through the entry point -------------------------------------
@@ -235,33 +235,35 @@ def publishing_off(monkeypatch):
     monkeypatch.setattr(github_app, "app", lambda org: pytest.fail("the app must not be made"))
 
 
-def finish_session(model, context):
-    start(model, context)
+def finish_session(model, context, begun=False):
+    if not begun:
+        start(model, context)
     say(model, [("request_change", {"action": "finish"})], "The review is about to be posted.")
-    main.invoke({"prompt": "we are done, finish please", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "we are done, finish please", "speakerName": "Ana Souza"}, context)
     say(model, [("resolve_change", {"confirmed": True})], "Posted. Shall I open a pull request?")
-    return main.invoke({"prompt": "yes go on", "speakerName": "Ana Souza"}, context)
+    return invoke({"prompt": "yes go on", "speakerName": "Ana Souza"}, context)
 
 
 def tool_answer(model, call=-1):
-    """The text of the tool result the model was sent on one of its calls."""
-    for block in model.calls[call]["messages"][-1]["content"]:
-        if "toolResult" in block:
-            return block["toolResult"]["content"][0]["text"]
-    return ""
+    """The text of the last tool result the model had been sent by one of its calls."""
+    return model.calls[call].tool_results[-1][1]
 
 
 def test_the_finish_carries_the_offer_and_the_publishing_tools_follow(remembered, model, context, hub):
-    finish_session(model, context)
+    start(model, context)
+    say(model, [("request_publication", {"repository": "billing", "path": ""})], "Not before the session ends.")
+    invoke({"prompt": "publish what we have", "speakerName": "Ana Souza"}, context)
+    assert not_on_offer(model.calls[-1].tool_results[-1]) and hub.writes() == []  # not during the session
+
+    finish_session(model, context, begun=True)
     assert "offer, once, to open a pull request" in tool_answer(model)
-    assert PUBLISH <= set(model.calls[-1]["tools"])
-    assert not PUBLISH & set(model.calls[0]["tools"])  # not during the session
+    assert PUBLISH <= set(own_tools(model.calls[-1]))
 
 
 def test_a_finished_session_is_published_and_the_log_says_only_that(remembered, model, context, records, hub):
     finish_session(model, context)
     say(model, [("request_publication", {"repository": "billing", "path": ""})], f"It is open: {PULL}")
-    reply = main.invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
+    reply = invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
 
     assert reply["kind"] == "answer" and PULL in reply["text"]
     assert tool_answer(model).startswith("Published. A pull request is open: " + PULL)
@@ -269,7 +271,7 @@ def test_a_finished_session_is_published_and_the_log_says_only_that(remembered, 
     log = records.json[-1]
     assert (log["publication"], log["publicationRepository"], log["publicationPullRequest"]) == (
         "opened", "billing", 1)
-    assert "Published to GitHub:" in model.calls[-1]["system"] and PULL in model.calls[-1]["system"]
+    assert "Published to GitHub:" in model.calls[-1].record and PULL in model.calls[-1].record
 
 
 def test_a_refused_publication_is_an_ordinary_reply_and_is_logged_by_its_key(remembered, model, context,
@@ -277,7 +279,7 @@ def test_a_refused_publication_is_an_ordinary_reply_and_is_logged_by_its_key(rem
     finish_session(model, context)
     hub.fail(503, on="GET /repos/ExampleOrg/billing")
     say(model, [("request_publication", {"repository": "billing"})], "GitHub is not answering.")
-    reply = main.invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
+    reply = invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
 
     assert reply == {"kind": "answer", "text": "GitHub is not answering.", "requestId": reply["requestId"]}
     log = records.json[-1]
@@ -291,20 +293,20 @@ def test_a_public_repository_is_published_only_after_a_later_message(remembered,
     say(model, [("request_publication", {"repository": "open"})],
         [("resolve_publication", {"confirmed": True})],  # tried at once: refused by the code
         "It is public; anyone can read it. Shall I?")
-    main.invoke({"prompt": "yes, to open", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "yes, to open", "speakerName": "Ana Souza"}, context)
     assert hub.writes() == []
     assert "only just announced" in tool_answer(model)
     assert records.json[-1]["publication"] == "pending"
 
     say(model, [("resolve_publication", {"confirmed": False})], "Nothing was written.")
-    main.invoke({"prompt": "hmm, who can see it exactly?", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "hmm, who can see it exactly?", "speakerName": "Ana Souza"}, context)
     assert hub.writes() == []
     assert records.json[-1]["publication"] == "dropped"
 
     say(model, [("request_publication", {"repository": "open"})], "It is public. Shall I?")
-    main.invoke({"prompt": "ok publish to open", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "ok publish to open", "speakerName": "Ana Souza"}, context)
     say(model, [("resolve_publication", {"confirmed": True})], "Open.")
-    main.invoke({"prompt": "yes", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "yes", "speakerName": "Ana Souza"}, context)
     assert len(hub.open_pulls("open")) == 1
     assert records.json[-1]["publication"] == "opened"
 
@@ -313,20 +315,20 @@ def test_a_message_asked_for_twice_leaves_one_pull_request(remembered, model, co
     finish_session(model, context)
     for _ in range(2):
         say(model, [("request_publication", {"repository": "billing"})], "Done.")
-        main.invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza", "messageId": "m-9"}, context)
+        invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza", "messageId": "m-9"}, context)
     assert len(hub.repos["billing"].pulls) == 1
     assert set(hub.repos["billing"].branches) == {"main", "docs/review/login-service"}
-    assert publishing.publications(load(remembered[-1]))[0]["number"] == 1
+    assert publishing.publications(load(remembered))[0]["number"] == 1
 
 
 def test_nothing_about_a_publication_reaches_the_log_but_its_three_fields(remembered, model, context, records,
                                                                           hub):
     finish_session(model, context)
     say(model, [("request_publication", {"repository": "billing", "path": "security/DISTINCT-PATH.md"})], "Open.")
-    main.invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "yes, to billing", "speakerName": "Ana Souza"}, context)
     hub.fail(500, on="GET /repos/ExampleOrg/billing")
     say(model, [("request_publication", {"repository": "billing", "path": "security/DISTINCT-PATH.md"})], "Failed.")
-    main.invoke({"prompt": "again please", "speakerName": "Ana Souza"}, context)
+    invoke({"prompt": "again please", "speakerName": "Ana Souza"}, context)
 
     logged = "\n".join(records.lines)
     token = next(iter(hub.tokens))
@@ -341,10 +343,10 @@ def test_with_publishing_off_nothing_about_it_is_offered_and_the_model_is_told(r
     finish_session(model, context)
     assert "pull request" not in tool_answer(model)
     say(model, "Publishing is not set up here.")
-    main.invoke({"prompt": "can you open a pull request?", "speakerName": "Ana Souza"}, context)
-    assert all(not PUBLISH & set(call["tools"]) for call in model.calls)
-    assert publishing.NOT_SET_UP in model.calls[-1]["system"]
-    assert all(publishing.NOT_SET_UP not in call["system"] for call in model.calls[:2])  # not during the session
+    invoke({"prompt": "can you open a pull request?", "speakerName": "Ana Souza"}, context)
+    assert all(not PUBLISH & set(own_tools(call)) for call in model.calls)
+    assert publishing.NOT_SET_UP in model.calls[-1].record
+    assert all(publishing.NOT_SET_UP not in call.record for call in model.calls[:2])  # not during the session
     assert "publication" not in records.json[-1]
 
 def test_without_an_organisation_there_is_no_publishing(remembered, model, context, monkeypatch):
@@ -353,5 +355,5 @@ def test_without_an_organisation_there_is_no_publishing(remembered, model, conte
     monkeypatch.setattr(github_app, "set_up", lambda: True)
     monkeypatch.setattr(github_app, "app", lambda org: pytest.fail("the app must not be made"))
     finish_session(model, context)
-    assert publishing.NOT_SET_UP in model.calls[-1]["system"]
-    assert all(not PUBLISH & set(call["tools"]) for call in model.calls)
+    assert publishing.NOT_SET_UP in model.calls[-1].record
+    assert all(not PUBLISH & set(own_tools(call)) for call in model.calls)

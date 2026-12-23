@@ -89,6 +89,27 @@ def test_the_guide_does_not_say_who_the_agent_is():
     assert prompt.AGENT_NAME not in prompt.GUIDE
 
 
+def test_the_shared_guide_leaves_how_a_session_reaches_the_model_to_the_agent(session):
+    # The shared guide is the same whatever framework runs the model, so it names no part
+    # of this agent's prompt. The agent's own harness.md does, and only parts that exist.
+    for heading in ("SESSION RECORD", "CURRENT STAGE", "AVAILABLE SKILLS"):
+        assert heading not in prompt.GUIDE
+    text = prompt.build_system_prompt(session)
+    for heading in ("SESSION RECORD", "SKILL", "CURRENT STAGE"):
+        assert heading in prompt.HARNESS_GUIDE and f"# {heading}" in text
+    assert prompt.AGENT_NAME not in prompt.HARNESS_GUIDE
+
+
+def test_how_a_session_reaches_the_model_follows_the_shared_guide(session):
+    text = prompt.build_system_prompt(session, extensions=[Part()])
+    order = [text.index(mark) for mark in (
+        "# LEADING A SESSION", "## When something cannot be done", "## How a session reaches you",
+        "## The extra", "# SKILL:",
+    )]
+    assert order == sorted(order)
+    assert "## How a session reaches you" not in prompt.build_system_prompt(None, skills={})
+
+
 # --- the system prompt --------------------------------------------------------
 
 

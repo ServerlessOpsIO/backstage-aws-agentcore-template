@@ -190,6 +190,13 @@ class Publishing:
         return self.publisher is not None and bool(self.publisher.set_up)
 
     def tools(self):
+        """Return the tools the model may be given: none where publishing is not set up.
+
+        A tool that can never be called here would only mislead a model that is
+        shown it.
+        """
+        if not self.set_up:
+            return {}
         return {name: getattr(self, name) for name in PUBLISH_TOOLS}
 
     def offered(self, record):

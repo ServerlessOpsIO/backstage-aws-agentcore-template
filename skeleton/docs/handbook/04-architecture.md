@@ -45,6 +45,8 @@ src/agent/            # The code that ships in the image
 ├── skills/           # One folder for each kind of session. Yours to write.
 ├── main.py           # Entry point: input checks, one request, logging, errors
 ├── prompt.py         # Builds what the model is told, before every call to it
+├── harness.py        # Hands the tools to Strands, and keeps the model to those on offer
+├── harness.md        # How the record, a skill and the tools reach the model, for the model
 ├── loader.py         # Reads the skills when the agent starts
 {%- if values.enable_github %}
 ├── repositories.py   # Reading repositories: gives the agent the two reading tools
@@ -59,7 +61,7 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
 │   ├── guide.md      # How any session is led: stages, hints, notes, quiet, finishing
 │   ├── schema.py     # Reads a skill's session.yaml
 │   ├── record.py     # The session record and the rules code keeps
-│   ├── tools.py      # The tools the model calls, some made from session.yaml
+│   ├── tools.py      # The tools the model calls, some made from session.yaml, and which are on offer
 │   ├── summary.py    # The record as text for the model
 │   └── render.py     # The written document and the facilitator's notes
 {%- if values.enable_slack_app %}
@@ -114,7 +116,9 @@ cfn-tags.json         # Resource tags
 4. Before every call to the model it rebuilds what the model is told (the record, the shared
    guide, the skill, the current stage's guidance, the persona) and which tools it is
    offered, from the record as it stands. A tool call that changes the stage changes both
-   for the very next call.
+   for the very next call. The session engine says which tools are on offer and describes
+   each without naming a framework; `harness.py` makes them Strands tools and shows the
+   model only those.
 5. When the model has replied, the exchange and the state are saved. Tool calls and their
    results are left out of what is restored later, so a file read from a repository is not
    sent to the model again on every turn.

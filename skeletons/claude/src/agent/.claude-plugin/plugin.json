@@ -1,0 +1,5 @@
+{
+  "name": "agent",
+  "description": "The agent's skills: one folder under skills/ for each kind of session it can lead.",
+  "version": "1.0.0"
+}

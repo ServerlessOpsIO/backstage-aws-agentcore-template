@@ -17,6 +17,12 @@ The organisation is the `GitHubOrg` deployment parameter. With it empty the agen
 reads nor publishes.
 
 ## Reading a repository
+{%- if values.read_code %}
+
+**This agent reads code another way.** It works on a copy of a repository's files, which
+it reads and searches: see [Reading code](12-reading-code.md). The `repositories` part this
+section describes is in the project and is not used, because `workspace` takes its place.
+{%- endif %}
 
 ${{ values.agent_name }} can read a repository to check what it is told. Nothing needs setting up: it
 works as soon as the agent is deployed.

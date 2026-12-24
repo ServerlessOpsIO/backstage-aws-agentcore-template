@@ -46,6 +46,19 @@ Parameters:
       ex. claude-opus-5-6
     AllowedPattern: '^claude-[a-z0-9.-]+$'
     ConstraintDescription: 'must be the name of a Claude model on the Anthropic API, which starts with "claude-".'
+{%- if values.claude_credential == 'oauth_token' %}
+
+  # The token the agent calls the Anthropic API with, from the GitHub secret
+  # CLAUDE_CODE_OAUTH_TOKEN. It stands for one person's Claude subscription.
+  # NoEcho keeps it out of CloudFormation's console and API output. It is used
+  # once, to fill the Secrets Manager secret below.
+  ClaudeCodeOauthToken:
+    Type: String
+    NoEcho: true
+    Description: "The Claude Code OAuth token the agent calls its model with."
+    MinLength: 1
+    ConstraintDescription: 'must not be empty. Set the GitHub secret CLAUDE_CODE_OAUTH_TOKEN.'
+{%- else %}
 
   # The key the agent calls the Anthropic API with, from the GitHub secret
   # ANTHROPIC_API_KEY. NoEcho keeps it out of CloudFormation's console and API
@@ -56,6 +69,7 @@ Parameters:
     Description: "The Anthropic API key the agent calls its model with."
     MinLength: 1
     ConstraintDescription: 'must not be empty. Set the GitHub secret ANTHROPIC_API_KEY.'
+{%- endif %}
 
   ReasoningEffort:
     Type: String
@@ -184,7 +198,7 @@ Resources:
   # Role the runtime assumes to run the agent. It follows the AWS-documented
   # AgentCore Runtime execution role, narrowed to this agent's log groups and
   # image repository. The model is not on AWS: the agent calls the Anthropic
-  # API with a key, so no statement here is about a model.
+  # API with a {% if values.claude_credential == 'oauth_token' %}token{% else %}key{% endif %}, so no statement here is about a model.
   AgentExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -263,11 +277,19 @@ Resources:
                   - bedrock-agentcore:DeleteEvent
                   - bedrock-agentcore:ListSessions
                 Resource: !GetAtt AgentMemory.MemoryArn
+{%- if values.claude_credential == 'oauth_token' %}
+              # The agent reads its Claude Code OAuth token when it first needs it.
+              - Sid: ClaudeCodeOauthToken
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref ClaudeCodeOauthTokenStore
+{%- else %}
               # The agent reads its Anthropic API key when it first needs it.
               - Sid: AnthropicApiKey
                 Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref AnthropicApiKeyStore
+{%- endif %}
 {%- if values.enable_github %}
               # The agent may read one more secret, the key of its GitHub App,
               # and only where publishing is set up. It may read no other.
@@ -301,7 +323,11 @@ Resources:
         MaxLifetime: 1800
       EnvironmentVariables:
         MODEL_ID: !Ref ModelId
+{%- if values.claude_credential == 'oauth_token' %}
+        CLAUDE_CODE_OAUTH_TOKEN_SECRET_ARN: !Ref ClaudeCodeOauthTokenStore
+{%- else %}
         ANTHROPIC_API_KEY_SECRET_ARN: !Ref AnthropicApiKeyStore
+{%- endif %}
         REASONING_EFFORT: !Ref ReasoningEffort
         MAX_PROMPT_CHARS: !Ref MaxPromptChars
         LOG_LEVEL: !Ref LogLevel
@@ -324,6 +350,17 @@ Resources:
       Name: !Join ['_', !Split ['-', !Sub '${Component}_${CodeBranch}']]
       Description: 'Conversation memory for ${{ values.component_name }}'
       EventExpiryDuration: !Ref MemoryEventExpiryDays
+{%- if values.claude_credential == 'oauth_token' %}
+
+  # The agent's Claude Code OAuth token, readable only by the agent. Its value
+  # is whatever the last deployment was given: to replace it, change the GitHub
+  # secret and deploy again. A token lasts a year.
+  ClaudeCodeOauthTokenStore:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: "The agent's Claude Code OAuth token. Set by deployment from the GitHub secret CLAUDE_CODE_OAUTH_TOKEN."
+      SecretString: !Ref ClaudeCodeOauthToken
+{%- else %}
 
   # The agent's Anthropic API key, readable only by the agent. Its value is
   # whatever the last deployment was given: to replace it, change the GitHub
@@ -333,6 +370,7 @@ Resources:
     Properties:
       Description: "The agent's Anthropic API key. Set by deployment from the GitHub secret ANTHROPIC_API_KEY."
       SecretString: !Ref AnthropicApiKey
+{%- endif %}
 {%- if values.enable_github %}
 
   # The key of the agent's GitHub App, readable only by the agent. Its value is

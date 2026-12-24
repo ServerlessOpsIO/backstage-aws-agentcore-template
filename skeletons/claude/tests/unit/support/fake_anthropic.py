@@ -99,6 +99,7 @@ class FakeAnthropic:
         self.calls = []
         self.elsewhere = []  # Requests for anything but the model's next answer.
         self.keys = []  # The API key each request for an answer came with.
+        self.tokens = []  # The OAuth token each came with, in place of a key.
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -132,6 +133,8 @@ class FakeAnthropic:
                 call = Call(json.loads(raw))
                 fake.calls.append(call)
                 fake.keys.append(self.headers.get("x-api-key"))
+                bearer = self.headers.get("authorization") or ""
+                fake.tokens.append(bearer[len("Bearer "):] if bearer.startswith("Bearer ") else None)
                 step = fake.script.pop(0) if fake.script else "The reply."
                 if isinstance(step, Failure):
                     return self._error(step.status, step.kind, step.message)

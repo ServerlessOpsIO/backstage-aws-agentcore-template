@@ -39,7 +39,9 @@ def part(org=ORG, said=("our code is in url-shortener",), state=None):
 
 def test_the_agent_finds_reading_by_its_name():
     assert "repositories" in main.OPTIONAL_PARTS
-    assert repositories in main.EXTENSIONS
+    # Another part may take its place: an agent that reads code reads a copy instead.
+    replaced = any("repositories" in getattr(part, "REPLACES", ()) for part in main.EXTENSIONS)
+    assert replaced or repositories in main.EXTENSIONS
 
 
 # --- what the part gives the agent ----------------------------------------------

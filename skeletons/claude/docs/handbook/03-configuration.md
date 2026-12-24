@@ -3,14 +3,31 @@
 ## Deployment prerequisites
 
 Do these once before the first deployment.
+{%- if values.claude_credential == 'oauth_token' %}
+
+1. **A Claude Code OAuth token.** The `CLAUDE_CODE_OAUTH_TOKEN` secret must be available to
+   this repository. Create the token with `claude setup-token`, signed in to a Claude
+   subscription that may use the configured model. The deployment puts it in AWS Secrets
+   Manager, and the agent reads it from there. Three things follow from using a
+   subscription in place of an API key:
+   - The agent's use counts against that person's plan limits, together with their own use
+     of Claude Code. When the limit is reached, both wait.
+   - The token lasts a year and does not renew itself. See
+     [Replace the token](07-common-tasks.md#replace-the-token).
+   - Anthropic's terms do not allow offering a subscription's sign-in or limits to other
+     people through an agent built with the Agent SDK. This agent is for the token's owner
+     to use. For an agent other people use, call the model with an API key. See
+     [Anthropic's page on authentication and credential use](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use).
+{%- else %}
 
 1. **An Anthropic API key.** The `ANTHROPIC_API_KEY` secret must be available to this
    repository. It holds a key of an Anthropic organization that may use the configured
    model. The deployment puts it in AWS Secrets Manager, and the agent reads it from there.
+{%- endif %}
 2. **Data leaving AWS.** The agent sends each conversation to the Anthropic API over the
    internet, not to a model inside the AWS account. The AWS organization's region
    restrictions do not apply to that call. Confirm that this is acceptable for what people
-   will tell the agent, and under which terms the key's organization keeps data.
+   will tell the agent, and under which terms the {% if values.claude_credential == 'oauth_token' %}token's subscription{% else %}key's organization{% endif %} keeps data.
 3. **Transaction Search.** Enable CloudWatch Transaction Search in the deployment account and
    region. Without it the agent's traces are not delivered. This is an account-level setting,
    so it is not in the template.
@@ -44,7 +61,11 @@ was set on this repository when it was created.
 | `ContainerImage` | Repository name slug | Second part of the image repository name |
 | `ContainerTag` | Commit SHA | Image tag to run |
 | `ModelId` | `${{ values.model_id }}` | The Claude model the agent uses, by its name on the Anthropic API |
+{%- if values.claude_credential == 'oauth_token' %}
+| `ClaudeCodeOauthToken` | `CLAUDE_CODE_OAUTH_TOKEN` secret | The token the agent calls the Anthropic API with |
+{%- else %}
 | `AnthropicApiKey` | `ANTHROPIC_API_KEY` secret | The key the agent calls the Anthropic API with |
+{%- endif %}
 | `ReasoningEffort` | `${{ values.reasoning_effort }}` | How much the model reasons before answering |
 {%- if values.enable_slack_app %}
 | `MaxPromptChars` | `16000` | Longest prompt the agent accepts. Raised from the default so a Slack thread's earlier messages fit. It applies to every caller of the agent. |
@@ -72,6 +93,15 @@ override one:
 must be the name of a Claude model on the Anthropic API, which starts with `claude-`, such
 as `claude-opus-5-6`. The rest of the name is not checked, so a mistyped value deploys and
 then fails at the first request.
+{%- if values.claude_credential == 'oauth_token' %}
+
+No IAM permission is about the model: whether the agent may use it is decided by the
+token's subscription. `ClaudeCodeOauthToken` must not be empty, and a deployment without
+the secret is refused. The token is kept in a Secrets Manager secret of the stack, which
+only the agent's execution role is allowed to read. To replace the token, change the GitHub
+secret and deploy again. The agent reads it once in the life of a runtime session, and
+again after the API refuses it.
+{%- else %}
 
 No IAM permission is about the model: whether the agent may use it is decided by the API
 key. `AnthropicApiKey` must not be empty, and a deployment without the secret is refused.
@@ -79,6 +109,7 @@ The key is kept in a Secrets Manager secret of the stack, which only the agent's
 role is allowed to read. To replace the key, change the GitHub secret and deploy again.
 The agent reads it once in the life of a runtime session, and again after the API refuses
 it.
+{%- endif %}
 
 `ReasoningEffort` is one of `default`, `low`, `medium`, `high`, `xhigh` and `max`.
 `default` sends nothing and leaves the choice to the SDK and the model. Reasoning is billed
@@ -87,14 +118,21 @@ does not accept makes requests fail until it is corrected.
 
 ## Environment variables
 
-The runtime passes these to the agent: `MODEL_ID`, `ANTHROPIC_API_KEY_SECRET_ARN`,
+The runtime passes these to the agent: `MODEL_ID`, {% if values.claude_credential == 'oauth_token' %}`CLAUDE_CODE_OAUTH_TOKEN_SECRET_ARN`{% else %}`ANTHROPIC_API_KEY_SECRET_ARN`{% endif %},
 `REASONING_EFFORT`, `MAX_PROMPT_CHARS`, `LOG_LEVEL`{% if values.enable_github %}, `MEMORY_ID` and `GITHUB_ORG`{% else %} and `MEMORY_ID`{% endif %}.
 Add more under `EnvironmentVariables` in `template.yaml`.
 
 `MODEL_ID` is required. The agent has no fallback model and does not start without it.
 `REASONING_EFFORT` is optional; without it the model uses its own default.
+{%- if values.claude_credential == 'oauth_token' %}
+`CLAUDE_CODE_OAUTH_TOKEN_SECRET_ARN` names the secret that holds the token. Where it is set,
+the agent uses the token and no API key. Where it is not set, as on your own machine, the
+SDK's program uses what it finds in the environment: `ANTHROPIC_API_KEY` if there is one,
+and `CLAUDE_CODE_OAUTH_TOKEN` otherwise.
+{%- else %}
 `ANTHROPIC_API_KEY_SECRET_ARN` names the secret that holds the API key. Where it is not
 set, as on your own machine, the agent uses the key in `ANTHROPIC_API_KEY`.
+{%- endif %}
 
 The SDK's program is started with the agent's environment. Variables whose names start
 with `CLAUDE_` or `ANTHROPIC_` are settings of that program, so add one only on purpose.

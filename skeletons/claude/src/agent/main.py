@@ -67,6 +67,11 @@ MEMORY_ID = os.environ.get("MEMORY_ID")
 # key is given as ANTHROPIC_API_KEY instead, as when the agent runs on your own
 # machine.
 API_KEY_SECRET = os.environ.get("ANTHROPIC_API_KEY_SECRET_ARN")
+# The Secrets Manager secret that holds a Claude Code OAuth token, for an agent
+# that uses a Claude subscription in place of an API key. Where it is set the
+# agent uses the token and no API key. Unset where the token is given as
+# CLAUDE_CODE_OAUTH_TOKEN instead, as when the agent runs on your own machine.
+OAUTH_TOKEN_SECRET = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN_SECRET_ARN")
 # The GitHub organisation the agent may work in, where the project has GitHub
 # access. Empty where it has none.
 GITHUB_ORG = os.environ.get("GITHUB_ORG") or ""
@@ -104,9 +109,18 @@ OWN_TOOLS = {}
 #   offered(record)  the names of those to offer for the record as it stands
 #   log()            fields for the request's log record: no text people wrote
 #   tool_calls       optionally, how many tool calls it counted itself
+#   sdk_tools        optionally, the names of tools of the SDK's own that it
+#                    turns on, such as Read
+#   permits(name, given)
+#                    for each call to one of those: None to let it run, or a
+#                    sentence for the model that says why it was refused
 #
 # It may also add to turn.after_finish (see common/session/tools.py).
-OPTIONAL_PARTS = ("repositories", "publishing")
+#
+# A module may name other parts it takes the place of, as REPLACES: those are
+# then not used, though they are in the project.
+OPTIONAL_PARTS = ("repositories", "workspace", "publishing")
+SDK_TOOL_REFUSED = "That tool cannot be used here."
 
 
 def _optional_parts():
@@ -117,7 +131,8 @@ def _optional_parts():
         except ModuleNotFoundError as missing:
             if missing.name != name:
                 raise  # the part is here, and something it needs is not
-    return found
+    replaced = {name for part in found for name in getattr(part, "REPLACES", ())}
+    return [part for part in found if part.__name__ not in replaced]
 
 
 EXTENSIONS = _optional_parts()
@@ -136,7 +151,7 @@ if not logger.handlers:
 
 app = BedrockAgentCoreApp()
 
-_api_key = None
+_credential = None
 _secrets = None
 
 
@@ -156,34 +171,37 @@ class ModelFailed(Exception):
             self.log["apiStatus"] = api_status
 
 
-def api_key():
-    """Return the Anthropic API key from Secrets Manager, read on first use, or None.
+def model_credential():
+    """Return what the agent calls the model with, as the SDK's name for it and its value.
 
-    None means no secret is named: the environment then holds ANTHROPIC_API_KEY
-    itself, and the SDK uses it as it is.
+    It is a Claude Code OAuth token where a secret is named for one, and an
+    Anthropic API key otherwise. It is read from Secrets Manager on first use.
+    (None, None) means no secret is named: the environment then holds the
+    credential itself, and the SDK uses it as it is.
     """
-    global _api_key, _secrets
-    if not API_KEY_SECRET:
-        return None
-    if _api_key is None:
+    global _credential, _secrets
+    secret = OAUTH_TOKEN_SECRET or API_KEY_SECRET
+    if not secret:
+        return None, None
+    if _credential is None:
         held = None
         try:
             if _secrets is None:
                 import boto3
                 _secrets = boto3.client("secretsmanager")
-            held = _secrets.get_secret_value(SecretId=API_KEY_SECRET)["SecretString"].strip()
+            held = _secrets.get_secret_value(SecretId=secret)["SecretString"].strip()
         except Exception:
             pass  # Its text may name the secret; none of it is kept.
         if not held:
-            raise ModelFailed("no_api_key")
-        _api_key = held
-    return _api_key
+            raise ModelFailed("no_oauth_token" if OAUTH_TOKEN_SECRET else "no_api_key")
+        _credential = held
+    return ("CLAUDE_CODE_OAUTH_TOKEN" if OAUTH_TOKEN_SECRET else "ANTHROPIC_API_KEY"), _credential
 
 
-def forget_api_key():
-    """Read the key again at the next request: the one held was refused, so it may have changed."""
-    global _api_key
-    _api_key = None
+def forget_credential():
+    """Read the credential again at the next request: the one held was refused, so it may have changed."""
+    global _credential
+    _credential = None
 
 
 def sdk_environment():
@@ -192,9 +210,13 @@ def sdk_environment():
         # The program calls the model and nothing else: no update check, no usage reports.
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     }
-    key = api_key()
-    if key:
-        environment["ANTHROPIC_API_KEY"] = key
+    name, value = model_credential()
+    if name:
+        environment[name] = value
+    if name == "CLAUDE_CODE_OAUTH_TOKEN":
+        # The program uses an API key before a token when it has both. An empty
+        # key counts as none, so one in the agent's own environment is not used.
+        environment["ANTHROPIC_API_KEY"] = ""
     return environment
 
 
@@ -208,27 +230,35 @@ def _sdk_wrote(line):
     logger.debug("sdk: %s", line)
 
 
+def _sdk_tools(extensions):
+    """Return the names of the SDK's own tools that the optional parts turn on."""
+    return [name for extension in extensions for name in getattr(extension, "sdk_tools", ())]
+
+
 def build_options(turn, tools, extensions, hooks, store=None, conversation=None):
     """Return the SDK's options for one request.
 
     The model is given the agent's own tools and the tool that takes up a
-    skill, and none of the tools Claude Code has for working on a machine. A
-    call to anything else is refused, not asked about: nobody is there to ask.
+    skill. Of the tools Claude Code has for working on a machine it is given
+    only those an optional part turns on, and each call to one is put to that
+    part first (see before_an_sdk_tool). A call to anything else is refused,
+    not asked about: nobody is there to ask.
 
     store keeps the conversation off this machine. conversation is the SDK's
     name for the conversation to carry on; without one a new one is begun.
     """
     skills = turn.skills
+    sdk_tools = _sdk_tools(extensions)
     options = ClaudeAgentOptions(
         model=MODEL_ID,
         system_prompt=prompts.build_system_prompt(skills, extensions),
-        tools=["Skill"] if skills else [],
+        tools=(["Skill"] if skills else []) + sdk_tools,
         skills=[skill.qualified_name for skill in skills.values()],
         # A skills folder and the manifest beside it are a plugin: see loader.py.
         plugins=[{"type": "local", "path": str(path)}
                  for path in sorted({skill.path.parent.parent for skill in skills.values()})],
         mcp_servers=harness.servers(turn, tools),
-        allowed_tools=harness.all_names(turn, tools),
+        allowed_tools=harness.all_names(turn, tools) + sdk_tools,
         permission_mode="dontAsk",
         # No settings file on the machine is read: what is set here is all there is.
         setting_sources=[],
@@ -317,7 +347,7 @@ async def _say(client, text, exchange):
         elif isinstance(message, ResultMessage):
             result = message
     if model_error == "authentication_failed":
-        forget_api_key()
+        forget_credential()
     if result is None:
         raise ModelFailed("no_result", model_error)
     if result.is_error or model_error:
@@ -403,6 +433,29 @@ async def _answer(state, store, payload, prompt, log, now):
             "permissionDecisionReason": harness.NOT_ON_OFFER,
         }}
 
+    async def before_an_sdk_tool(hook_input, tool_use_id, hook_context):
+        """Put a call to one of the SDK's own tools to the part that turned the tool on.
+
+        The call runs only when that part lets it. A part that fails refuses it.
+        """
+        name, refusal = hook_input["tool_name"], SDK_TOOL_REFUSED
+        try:
+            for extension in extensions:
+                if name in getattr(extension, "sdk_tools", ()):
+                    # On a thread: a part may have to fetch what the call is about.
+                    refusal = await asyncio.to_thread(
+                        extension.permits, name, hook_input.get("tool_input") or {})
+                    break
+        except Exception as error:  # Its text may hold what the tool was given.
+            logger.error("Deciding on %s failed: %s", name, type(error).__name__)
+            refusal = SDK_TOOL_REFUSED
+        if refusal is None:
+            return {}
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": refusal,
+        }}
+
     async def after_a_tool(hook_input, tool_use_id, hook_context):
         """Give the model the record again when a tool changed what it was last told."""
         nonlocal told
@@ -416,6 +469,9 @@ async def _answer(state, store, payload, prompt, log, now):
         "PreToolUse": [HookMatcher(matcher="^mcp__", hooks=[before_a_tool])],
         "PostToolUse": [HookMatcher(matcher="^mcp__", hooks=[after_a_tool])],
     }
+    if _sdk_tools(extensions):
+        hooks["PreToolUse"].append(
+            HookMatcher(matcher="|".join(_sdk_tools(extensions)), hooks=[before_an_sdk_tool]))
 
     conversation = state.get(KEY_CONVERSATION)
     if conversation and store and await store.load(

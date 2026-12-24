@@ -7,7 +7,11 @@
 | `AgentRuntime` | `AWS::BedrockAgentCore::Runtime` | Runs the agent's container image. HTTP protocol, public network mode, IAM authorization. |
 | `AgentExecutionRole` | `AWS::IAM::Role` | What the agent may do: write its logs, traces and metrics, pull its image, use its memory and read its secrets. |
 | `AgentMemory` | `AWS::BedrockAgentCore::Memory` | Keeps each conversation as the SDK holds it, and its session record, so the agent can continue a session. |
+{%- if values.claude_credential == 'oauth_token' %}
+| `ClaudeCodeOauthTokenStore` | `AWS::SecretsManager::Secret` | The Claude Code OAuth token, readable only by the agent. |
+{%- else %}
 | `AnthropicApiKeyStore` | `AWS::SecretsManager::Secret` | The Anthropic API key, readable only by the agent. |
+{%- endif %}
 {%- if values.enable_github %}
 | `GitHubAppKeyStore` | `AWS::SecretsManager::Secret` | The private key of the agent's GitHub App, readable only by the agent. Exists only once publishing is set up. |
 {%- endif %}
@@ -61,6 +65,10 @@ src/agent/            # The code that ships in the image
 ├── publishing.md     # How to offer and carry out a publication
 ├── publish.py        # The branch, the path and the words of a pull request
 {%- endif %}
+{%- if values.read_code %}
+├── workspace.py      # Reading code: opens a repository, and decides what Read, Glob and Grep may reach
+├── workspace.md      # How to read code, for the model
+{%- endif %}
 └── Dockerfile        # arm64 image, non-root user, port 8080
 src/common/common/    # Code the agent shares{% if values.enable_slack_app %} with the Slack functions{% endif %}. Copied into the image.
 ├── session/          # The session engine. A new kind of session needs no change here.
@@ -78,7 +86,10 @@ src/common/common/    # Code the agent shares{% if values.enable_slack_app %} wi
 │   ├── public.py     # Reads GitHub with no credential
 │   ├── reading.py    # The tools that read public repositories of one organisation
 │   ├── app.py        # Acts on GitHub as the agent's own app
-│   └── pulls.py      # The steps of opening a pull request
+│   {% if values.read_code %}├{% else %}└{% endif %}── pulls.py      # The steps of opening a pull request
+{%- if values.read_code %}
+│   └── checkout.py   # Copies a public repository's files into a folder
+{%- endif %}
 {%- endif %}
 data/sessions/        # Fixed sessions to play against the deployed agent. You add them.
 {%- if values.enable_slack_app %}
@@ -104,7 +115,7 @@ Pipfile.lock          # Exact versions that CI and the image install
 tests/unit/           # Unit tests; never packaged
 scripts/invoke.py     # Send a deployed agent one message
 scripts/play_session.py  # Play a fixed session against a deployed agent and check it
-template.yaml         # Runtime, execution role, memory, the API key's secret{% if values.enable_slack_app %}; the Slack receiving service{% endif %}
+template.yaml         # Runtime, execution role, memory, the {% if values.claude_credential == 'oauth_token' %}token's{% else %}API key's{% endif %} secret{% if values.enable_slack_app %}; the Slack receiving service{% endif %}
 cfn-parameters.json   # Deployment parameters
 cfn-tags.json         # Resource tags
 .github/workflows/    # Branch and main workflows, image repository policy

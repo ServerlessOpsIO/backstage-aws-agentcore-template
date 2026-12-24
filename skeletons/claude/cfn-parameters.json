@@ -8,7 +8,11 @@
     "ContainerImage": $env.GITHUB_REPOSITORY_NAME_PART_SLUG,
     "ContainerTag": $env.GITHUB_SHA,
     "ModelId": "${{ values.model_id }}",
+{%- if values.claude_credential == 'oauth_token' %}
+    "ClaudeCodeOauthToken": $secrets.CLAUDE_CODE_OAUTH_TOKEN,
+{%- else %}
     "AnthropicApiKey": $secrets.ANTHROPIC_API_KEY,
+{%- endif %}
     "ReasoningEffort": "${{ values.reasoning_effort }}"
 {%- if values.enable_github %},
     "GitHubAppClientId": $vars.X_GITHUB_APP_CLIENT_ID,

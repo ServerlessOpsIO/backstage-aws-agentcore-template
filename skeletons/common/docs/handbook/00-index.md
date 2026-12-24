@@ -19,6 +19,10 @@ current as the agent, its infrastructure and its workflows change.
 - [GitHub](11-github.md): how the agent reads repositories, and how it opens a pull
   request with a finished session's document, setting that up, and what to do when it fails.
 {%- endif %}
+{%- if values.read_code %}
+- [Reading code](12-reading-code.md): how the agent reads and searches a repository's code,
+  what it may reach, and how to change that.
+{%- endif %}
 
 - [Guided sessions](10-guided-sessions.md): how the agent leads a session, how to write a
   skill of your own, what the code enforces, and how to check a change.

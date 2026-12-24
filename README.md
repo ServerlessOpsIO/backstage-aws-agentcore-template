@@ -1,27 +1,40 @@
 # Backstage AWS AgentCore Template
 
-This repository holds two Backstage scaffolder templates for creating a new conversational AI
-agent. Each generates a repository, publishes it to GitHub and registers it in the catalog.
+This repository holds three Backstage scaffolder templates for creating a new AI agent. Each
+generates a repository, publishes it to GitHub and registers it in the catalog.
 
-Both host the agent on
+All host the agent on
 [Amazon Bedrock AgentCore Runtime](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html).
-They differ in what the agent is built with and where its model is:
+They differ in what the agent is built with, where its model is and whether it reads code:
 
-| Template | Harness | Model access |
-| --- | --- | --- |
-| `template-bedrock.yaml` | [Strands Agents SDK](https://strandsagents.com/) (Python) | Amazon Bedrock |
-| `template-claude.yaml` | [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) (Python) | A Claude model on the Anthropic API, called with a key |
+| Template | Agent | Harness | Model access |
+| --- | --- | --- | --- |
+| `template-bedrock.yaml` | Conversational | [Strands Agents SDK](https://strandsagents.com/) (Python) | Amazon Bedrock |
+| `template-claude.yaml` | Conversational | [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) (Python) | A Claude model on the Anthropic API, called with a key |
+| `template-claude-code.yaml` | Reads code | Claude Agent SDK (Python) | A Claude model through one person's Claude subscription, called with a Claude Code OAuth token |
 
-Everything else is the same in both: the session engine, skills, conversation memory, the
-pipeline, and the optional Slack front end, GitHub access and Spec Kit.
+Everything else is the same in all three: the session engine, skills, conversation memory,
+the pipeline, and the optional Slack front end and Spec Kit. GitHub access is optional in
+the first two and always there in the third.
 
 ## What these agents are for
 
 Agents made from these templates hold a conversation with people. They are for general or
 specialized knowledge, and for facilitating processes and exercises.
 
-They are not coding agents. The agent has no workspace, runs no commands and changes no
-repository. Use a different template for an agent that writes or changes code.
+An agent from the first two templates is not a coding agent. It has no workspace, runs no
+commands and changes no repository.
+
+An agent from `template-claude-code.yaml` also reads code. Once a person names a public
+repository of the organisation, the agent copies its files onto the machine it runs on and
+reads and searches the copy with the SDK's `Read`, `Glob` and `Grep` tools. It answers
+questions about the code and checks what people say against it. It cannot change a file or
+run a command. No template here creates an agent that writes or changes code.
+
+That agent calls its model with a Claude Code OAuth token, which uses one person's Claude
+subscription in place of an API key. Anthropic's terms do not allow offering a
+subscription to other people through an agent, so it is for the token's owner to use. For
+an agent other people use, generate from `template-claude.yaml`.
 
 A generated agent starts with an initial prompt and no skills: it holds a conversation as
 the prompt describes. With a skill, it leads people through a structured session, stage by
@@ -68,6 +81,11 @@ persona, and any skills, each written as Markdown and one YAML file.
 - `template-claude.yaml`: the Backstage scaffolder template for a Claude Agent SDK agent. The
   two forms are the same except for the model, the reasoning effort and the folders they copy.
   A change to one usually belongs in both
+- `template-claude-code.yaml`: the Backstage scaffolder template for a Claude Agent SDK agent
+  that reads code. It is `template-claude.yaml` with three differences: it sets
+  `claude_credential` to `oauth_token` and `read_code` to true, it always copies `github-app/`,
+  and it copies `claude-workspace/` last. A change to the Claude template's form usually
+  belongs here too
 - `skeletons/`: files copied into the generated project. A project is put together from
   `skeletons/common/` and one of the harness folders, copied over it:
   - `skeletons/common/`: what every agent has, whatever it is built with: the session engine
@@ -101,9 +119,23 @@ persona, and any skills, each written as Markdown and one YAML file.
 
   The session engine knows nothing of GitHub. Each harness's `src/agent/main.py` looks for
   optional parts by name (`OPTIONAL_PARTS`) and attaches the ones it finds to each request.
-  `github-app/src/agent/repositories.py` and `publishing.py` are the two there are. A further
+  `github-app/src/agent/repositories.py` and `publishing.py` are two of them. A further
   optional capability is added the same way: a module in an overlay, and its name in that
   list.
+
+- `claude-workspace/`: reading code, copied over the project by `template-claude-code.yaml`
+  only. `src/agent/workspace.py` is an optional part like the two above: it gives the agent a
+  tool that copies a repository into a folder, and turns on the SDK's `Read`, `Glob` and
+  `Grep` for those copies. It belongs to the Claude harness, whose `main.py` lets a part turn
+  on tools of the SDK's own and asks the part before each call to one. It takes the place of
+  `repositories.py`, and it uses the GitHub client in `github-app/`, which is why that
+  template always copies both. `src/common/common/github/checkout.py` finds a repository and
+  unpacks its files, with every limit on that.
+
+  In `skeletons/claude/`, what depends on the credential is inside
+  `{% if values.claude_credential == 'oauth_token' %}`: the SAM parameter, the secret, the
+  permission to read it and the handbook's words. The agent's code takes either credential
+  and needs no such condition.
 
   Two runtime packages that only publishing imports, `pyjwt` and `cryptography`, are declared
   in every project's `Pipfile`. Both are in the image anyway, brought in by other packages,
@@ -122,7 +154,7 @@ The overlays (`slack-app/`, `github-app/`) are also written once. Their code dep
 session engine and on the few names both harnesses' `main.py` share, and their tests use
 helpers that both harnesses' `tests/unit/test_main.py` provide under the same names.
 
-Files under `skeletons/`, `pipeline/`, `slack-app/` and `github-app/` are rendered by the scaffolder, so `${{ values.* }}`
+Files under `skeletons/`, `pipeline/`, `slack-app/`, `github-app/` and `claude-workspace/` are rendered by the scaffolder, so `${{ values.* }}`
 and `{% ... %}` are template syntax. GitHub Actions expressions in the workflows are wrapped in
 `{% raw %}`.
 
@@ -134,7 +166,8 @@ Each template asks for:
 - the agent's name and role, its model, how much it reasons, the Python version, and how
   long conversations are remembered
 - whether to add a Slack front end, and the app's name, description, workspace and hostname
-- whether the agent has GitHub access, and its GitHub App's name and description
+- whether the agent has GitHub access, which an agent that reads code always has, and its
+  GitHub App's name and description
 - whether to initialize Spec Kit, and for which coding agent
 - whether to launch a Copilot cloud agent task
 
@@ -157,6 +190,9 @@ Each template is registered in the Backstage catalog by its own file.
 - For a Strands agent: access to the chosen Bedrock model in the deployment account
 - For a Claude agent: the secret `ANTHROPIC_API_KEY`, an Anthropic API key with access to the
   chosen model, available to the generated repository. The template does not set it
+- For a Claude agent that reads code: the secret `CLAUDE_CODE_OAUTH_TOKEN`, made with
+  `claude setup-token` by a person whose Claude subscription has access to the chosen model,
+  available to the generated repository. The template does not set it. A token lasts a year
 - For the Slack front end:
   - a Slack workspace where the project's owner can create and install apps. The owner creates
     two credentials by hand after the project is generated; the generated handbook lists the

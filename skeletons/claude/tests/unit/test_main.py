@@ -838,6 +838,70 @@ def test_an_optional_part_that_is_broken_stops_the_agent_starting(monkeypatch, t
         main._optional_parts()
 
 
+def test_an_optional_part_takes_the_place_of_the_parts_it_names(monkeypatch, tmp_path):
+    (tmp_path / "older_part.py").write_text("", encoding="utf-8")
+    (tmp_path / "newer_part.py").write_text("REPLACES = ('older_part',)\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(main, "OPTIONAL_PARTS", ("older_part", "newer_part"))
+    assert [part.__name__ for part in main._optional_parts()] == ["newer_part"]
+
+
+class ReadingPart:
+    """An optional part that turns the SDK's Read tool on, for files in one folder."""
+
+    def __init__(self, folder):
+        self.folder, self.asked = str(folder), []
+
+    def attach(self, turn, org, person_texts):
+        part = self
+
+        class Attached:
+            guide = ""
+            sdk_tools = ("Read",)
+
+            def permits(self, name, given):
+                part.asked.append((name, dict(given)))
+                if str(given.get("file_path", "")).endswith("fail"):
+                    raise RuntimeError("the path that was given")
+                return None if str(given.get("file_path", "")).startswith(part.folder) else "Not that file."
+
+            def lines(self, record):
+                return []
+
+            def tools(self):
+                return {}
+
+            def offered(self, record):
+                return ()
+
+            def log(self):
+                return {}
+
+        return Attached()
+
+
+def test_an_optional_part_turns_on_a_tool_of_the_sdk_s_own_and_decides_each_call(model, context, records,
+                                                                                 monkeypatch, tmp_path):
+    (tmp_path / "open").mkdir()
+    (tmp_path / "open" / "notes.txt").write_text("what the notes say", encoding="utf-8")
+    (tmp_path / "closed.txt").write_text("what is kept back", encoding="utf-8")
+    part = ReadingPart(tmp_path / "open")
+    monkeypatch.setattr(main, "EXTENSIONS", [part])
+    say(model, [("Read", {"file_path": str(tmp_path / "open" / "notes.txt")})],
+        [("Read", {"file_path": str(tmp_path / "closed.txt")})],
+        [("Read", {"file_path": str(tmp_path / "fail")})], [("Glob", {"pattern": "*"})], "Done.")
+    assert invoke({"prompt": "read the notes"}, context)["kind"] == "answer"
+
+    assert "Read" in model.calls[0].tools and "Glob" not in model.calls[0].tools
+    results = model.calls[-1].tool_results
+    assert (False, True, True, True) == tuple(failed for failed, _ in results[-4:])
+    assert "what the notes say" in results[-4][1]
+    assert "Not that file." in results[-3][1] and "what is kept back" not in str(results)
+    assert main.SDK_TOOL_REFUSED in results[-2][1]
+    assert [name for name, _ in part.asked] == ["Read"] * 3
+    assert "the path that was given" not in "\n".join(records.lines)
+
+
 def test_tool_calls_an_optional_part_counted_itself_are_added_to_the_log(model, context, records, monkeypatch):
     class Counting:
         guide = ""

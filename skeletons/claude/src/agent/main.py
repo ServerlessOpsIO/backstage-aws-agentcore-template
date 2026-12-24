@@ -109,9 +109,18 @@ OWN_TOOLS = {}
 #   offered(record)  the names of those to offer for the record as it stands
 #   log()            fields for the request's log record: no text people wrote
 #   tool_calls       optionally, how many tool calls it counted itself
+#   sdk_tools        optionally, the names of tools of the SDK's own that it
+#                    turns on, such as Read
+#   permits(name, given)
+#                    for each call to one of those: None to let it run, or a
+#                    sentence for the model that says why it was refused
 #
 # It may also add to turn.after_finish (see common/session/tools.py).
+#
+# A module may name other parts it takes the place of, as REPLACES: those are
+# then not used, though they are in the project.
 OPTIONAL_PARTS = ("repositories", "publishing")
+SDK_TOOL_REFUSED = "That tool cannot be used here."
 
 
 def _optional_parts():
@@ -122,7 +131,8 @@ def _optional_parts():
         except ModuleNotFoundError as missing:
             if missing.name != name:
                 raise  # the part is here, and something it needs is not
-    return found
+    replaced = {name for part in found for name in getattr(part, "REPLACES", ())}
+    return [part for part in found if part.__name__ not in replaced]
 
 
 EXTENSIONS = _optional_parts()
@@ -220,27 +230,35 @@ def _sdk_wrote(line):
     logger.debug("sdk: %s", line)
 
 
+def _sdk_tools(extensions):
+    """Return the names of the SDK's own tools that the optional parts turn on."""
+    return [name for extension in extensions for name in getattr(extension, "sdk_tools", ())]
+
+
 def build_options(turn, tools, extensions, hooks, store=None, conversation=None):
     """Return the SDK's options for one request.
 
     The model is given the agent's own tools and the tool that takes up a
-    skill, and none of the tools Claude Code has for working on a machine. A
-    call to anything else is refused, not asked about: nobody is there to ask.
+    skill. Of the tools Claude Code has for working on a machine it is given
+    only those an optional part turns on, and each call to one is put to that
+    part first (see before_an_sdk_tool). A call to anything else is refused,
+    not asked about: nobody is there to ask.
 
     store keeps the conversation off this machine. conversation is the SDK's
     name for the conversation to carry on; without one a new one is begun.
     """
     skills = turn.skills
+    sdk_tools = _sdk_tools(extensions)
     options = ClaudeAgentOptions(
         model=MODEL_ID,
         system_prompt=prompts.build_system_prompt(skills, extensions),
-        tools=["Skill"] if skills else [],
+        tools=(["Skill"] if skills else []) + sdk_tools,
         skills=[skill.qualified_name for skill in skills.values()],
         # A skills folder and the manifest beside it are a plugin: see loader.py.
         plugins=[{"type": "local", "path": str(path)}
                  for path in sorted({skill.path.parent.parent for skill in skills.values()})],
         mcp_servers=harness.servers(turn, tools),
-        allowed_tools=harness.all_names(turn, tools),
+        allowed_tools=harness.all_names(turn, tools) + sdk_tools,
         permission_mode="dontAsk",
         # No settings file on the machine is read: what is set here is all there is.
         setting_sources=[],
@@ -415,6 +433,27 @@ async def _answer(state, store, payload, prompt, log, now):
             "permissionDecisionReason": harness.NOT_ON_OFFER,
         }}
 
+    async def before_an_sdk_tool(hook_input, tool_use_id, hook_context):
+        """Put a call to one of the SDK's own tools to the part that turned the tool on.
+
+        The call runs only when that part lets it. A part that fails refuses it.
+        """
+        name, refusal = hook_input["tool_name"], SDK_TOOL_REFUSED
+        try:
+            for extension in extensions:
+                if name in getattr(extension, "sdk_tools", ()):
+                    refusal = extension.permits(name, hook_input.get("tool_input") or {})
+                    break
+        except Exception as error:  # Its text may hold what the tool was given.
+            logger.error("Deciding on %s failed: %s", name, type(error).__name__)
+            refusal = SDK_TOOL_REFUSED
+        if refusal is None:
+            return {}
+        return {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": refusal,
+        }}
+
     async def after_a_tool(hook_input, tool_use_id, hook_context):
         """Give the model the record again when a tool changed what it was last told."""
         nonlocal told
@@ -428,6 +467,9 @@ async def _answer(state, store, payload, prompt, log, now):
         "PreToolUse": [HookMatcher(matcher="^mcp__", hooks=[before_a_tool])],
         "PostToolUse": [HookMatcher(matcher="^mcp__", hooks=[after_a_tool])],
     }
+    if _sdk_tools(extensions):
+        hooks["PreToolUse"].append(
+            HookMatcher(matcher="|".join(_sdk_tools(extensions)), hooks=[before_an_sdk_tool]))
 
     conversation = state.get(KEY_CONVERSATION)
     if conversation and store and await store.load(

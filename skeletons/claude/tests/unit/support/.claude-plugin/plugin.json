@@ -1,0 +1,5 @@
+{
+  "name": "agent",
+  "description": "The skills the unit tests use, as the plugin the agent's own skills are.",
+  "version": "1.0.0"
+}

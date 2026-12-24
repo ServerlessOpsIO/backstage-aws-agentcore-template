@@ -1,0 +1,47 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+# Runtime dependencies. These are installed in the image.
+[packages]
+claude-agent-sdk = "==0.2.189"
+bedrock-agentcore = "==1.26.0"
+aws-opentelemetry-distro = "==0.22.0"
+# The skills' session.yaml and the front matter of each SKILL.md.
+pyyaml = "==6.0.3"
+# Signing as the agent's GitHub App, in a project with publishing to GitHub.
+# Both are in the image anyway, brought in by the packages above; they are
+# declared so that an upgrade cannot remove them.
+pyjwt = "==2.15.1"
+cryptography = "==50.0.2"
+
+# Tools for tests and scripts. These are not installed in the image.
+[dev-packages]
+pytest = "==9.2.0"
+boto3 = "*"
+{%- if values.enable_slack_app %}
+pyyaml = "==6.0.3"
+jsonschema = "==4.26.0"
+# What the Lambda functions in src/handlers import, and what their tests need.
+# Each function's own requirements.txt says what is packaged with it.
+aws-lambda-powertools = "==3.40.0"
+slack-sdk = "==3.47.0"
+moto = {extras = ["secretsmanager", "sqs"], version = "==5.2.5"}
+pytest-mock = "==3.17.0"
+common = {editable = true, path = "src/common"}
+{%- endif %}
+
+[requires]
+python_version = "${{ values.python_version }}"
+
+[scripts]
+test = "pytest -vv tests"
+test-unit = "pytest -vv tests/unit"
+play-session = "python scripts/play_session.py"
+{%- if values.enable_github %}
+github-app = "python scripts/github_app_setup.py"
+{%- endif %}
+{%- if values.enable_slack_app %}
+slack-app = "python scripts/slack_app"
+{%- endif %}

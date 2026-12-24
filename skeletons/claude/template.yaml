@@ -1,0 +1,617 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ${{ values.component_name }}
+
+  ${{ values.description }}
+
+
+Parameters:
+  Domain:
+    Type: String
+    Description: 'Name of Domain'
+
+  System:
+    Type: String
+    Description: "Name of System"
+
+  Component:
+    Type: String
+    Description: "Name of Component"
+
+  CodeBranch:
+    Type: String
+    Description: "Name of GitHub Branch"
+
+  ContainerRepo:
+    Type: String
+    Description: "ECR registry host that holds the agent image; ex. 123456789012.dkr.ecr.us-east-1.amazonaws.com"
+
+  ContainerOrg:
+    Type: String
+    Description: "First part of the ECR repository name (the GitHub owner slug)"
+
+  ContainerImage:
+    Type: String
+    Description: "Second part of the ECR repository name (the GitHub repository slug)"
+
+  ContainerTag:
+    Type: String
+    Description: "Agent image tag. The workflows pass the commit SHA."
+
+  ModelId:
+    Type: String
+    Description: >-
+      The Claude model the agent uses, by its name on the Anthropic API;
+      ex. claude-opus-5-6
+    AllowedPattern: '^claude-[a-z0-9.-]+$'
+    ConstraintDescription: 'must be the name of a Claude model on the Anthropic API, which starts with "claude-".'
+
+  # The key the agent calls the Anthropic API with, from the GitHub secret
+  # ANTHROPIC_API_KEY. NoEcho keeps it out of CloudFormation's console and API
+  # output. It is used once, to fill the Secrets Manager secret below.
+  AnthropicApiKey:
+    Type: String
+    NoEcho: true
+    Description: "The Anthropic API key the agent calls its model with."
+    MinLength: 1
+    ConstraintDescription: 'must not be empty. Set the GitHub secret ANTHROPIC_API_KEY.'
+
+  ReasoningEffort:
+    Type: String
+    Description: >-
+      How much the model reasons before answering. "default" leaves the choice
+      to the model.
+    AllowedValues:
+      - default
+      - low
+      - medium
+      - high
+      - xhigh
+      - max
+    Default: default
+
+  MaxPromptChars:
+    Type: Number
+    Description: "Longest prompt the agent accepts, in characters"
+    Default: 4000
+
+  LogLevel:
+    Type: String
+    Description: "Agent log level"
+    AllowedValues:
+      - DEBUG
+      - INFO
+      - WARNING
+      - ERROR
+    Default: INFO
+
+  MemoryEventExpiryDays:
+    Type: Number
+    Description: "Days a conversation's events are kept in AgentCore Memory"
+    MinValue: 3
+    MaxValue: 365
+    Default: ${{ values.memory_expiry_days }}
+{%- if values.enable_github %}
+
+  GitHubOrg:
+    Type: String
+    Description: "The GitHub organisation whose public repositories the agent may read. Empty: it reads none"
+    AllowedPattern: '^([A-Za-z0-9][A-Za-z0-9-]{0,38})?$'
+    Default: ${{ values.github_org }}
+
+  # The agent's own GitHub App, which it publishes as. With either of these two
+  # empty, publishing is off: no secret is made and the agent does not offer it.
+  GitHubAppClientId:
+    Type: String
+    Description: "The client ID of the agent's GitHub App. Not a secret. Empty turns publishing off."
+    AllowedPattern: '^[A-Za-z0-9._-]{0,64}$'
+    Default: ''
+
+  # The app's private key, base64-encoded on one line, from the GitHub secret
+  # X_GITHUB_APP_PRIVATE_KEY_B64. NoEcho keeps it out of CloudFormation's console and
+  # API output. It is used once, to fill the Secrets Manager secret below.
+  GitHubAppPrivateKey:
+    Type: String
+    NoEcho: true
+    Description: "The private key of the agent's GitHub App, base64 on one line. Empty turns publishing off."
+    Default: ''
+{%- endif %}
+{%- if values.enable_slack_app %}
+
+  Hostname:
+    Type: String
+    Description: "Hostname Slack sends events to"
+
+  DnsZoneId:
+    Type: AWS::SSM::Parameter::Value<String>
+    Description: "Route 53 hosted zone ID for the hostname"
+
+  # The two Slack secrets come from GitHub secrets at deployment. NoEcho keeps
+  # them out of CloudFormation's console and API output. They are used once,
+  # to fill the two Secrets Manager secrets below; no function is given them.
+  SlackSigningSecret:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "The Slack app's signing secret. Only used by the stack deployed from main."
+
+  SlackBotToken:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: "The Slack app's bot token. Only used by the stack deployed from main."
+{%- endif %}
+{%- if values.enable_github or values.enable_slack_app %}
+
+
+Conditions:
+{%- endif %}
+{%- if values.enable_github %}
+  # The agent can publish only when it has been given both the app's client ID
+  # and its key. See docs/handbook/11-github.md.
+  PublishToGitHub: !And
+    - !Not [!Equals [!Ref GitHubAppClientId, '']]
+    - !Not [!Equals [!Ref GitHubAppPrivateKey, '']]
+{%- endif %}
+{%- if values.enable_slack_app %}
+  # Only the stack deployed from main receives Slack's events, and only once
+  # both Slack secrets exist. A branch stack, and a main stack deployed before
+  # the Slack app was created, has the agent and none of the Slack receiving
+  # service.
+  ConnectSlack: !And
+    - !Equals [!Ref CodeBranch, main]
+    - !Not [!Equals [!Ref SlackSigningSecret, ""]]
+    - !Not [!Equals [!Ref SlackBotToken, ""]]
+
+
+Globals:
+  Function:
+    Runtime: python${{ values.python_version }}
+    Architectures:
+      - arm64
+    # Slack waits three seconds for an answer, so the front door gives up then
+    # too. The worker and the cleanup function set their own timeouts.
+    Timeout: 3
+    MemorySize: 512
+    Environment:
+      Variables:
+        POWERTOOLS_SERVICE_NAME: !Ref AWS::StackName
+{%- endif %}
+
+
+Resources:
+  # Role the runtime assumes to run the agent. It follows the AWS-documented
+  # AgentCore Runtime execution role, narrowed to this agent's log groups and
+  # image repository. The model is not on AWS: the agent calls the Anthropic
+  # API with a key, so no statement here is about a model.
+  AgentExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: bedrock-agentcore.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*'
+      Policies:
+        - PolicyName: AgentRuntime
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DescribeLogStreams
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*'
+              - Sid: LogGroupDiscovery
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*'
+              - Sid: LogEvents
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*'
+              # Wildcard resources: the X-Ray actions, cloudwatch:PutMetricData
+              # and ecr:GetAuthorizationToken do not support resource-level
+              # permissions. PutMetricData is limited to the AgentCore namespace.
+              - Sid: Tracing
+                Effect: Allow
+                Action:
+                  - xray:PutTraceSegments
+                  - xray:PutTelemetryRecords
+                  - xray:GetSamplingRules
+                  - xray:GetSamplingTargets
+                Resource: '*'
+              - Sid: Metrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: bedrock-agentcore
+              - Sid: EcrToken
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              # The image repository is in the CI/CD account. Its account ID
+              # and region are taken from the registry host in ContainerRepo.
+              - Sid: EcrImage
+                Effect: Allow
+                Action:
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !Sub
+                  - 'arn:${AWS::Partition}:ecr:${RepoRegion}:${RepoAccountId}:repository/${ContainerOrg}/${ContainerImage}'
+                  - RepoAccountId: !Select [0, !Split ['.', !Ref ContainerRepo]]
+                    RepoRegion: !Select [3, !Split ['.', !Ref ContainerRepo]]
+              - Sid: Memory
+                Effect: Allow
+                Action:
+                  - bedrock-agentcore:CreateEvent
+                  - bedrock-agentcore:GetEvent
+                  - bedrock-agentcore:ListEvents
+                  - bedrock-agentcore:DeleteEvent
+                  - bedrock-agentcore:ListSessions
+                Resource: !GetAtt AgentMemory.MemoryArn
+              # The agent reads its Anthropic API key when it first needs it.
+              - Sid: AnthropicApiKey
+                Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AnthropicApiKeyStore
+{%- if values.enable_github %}
+              # The agent may read one more secret, the key of its GitHub App,
+              # and only where publishing is set up. It may read no other.
+              - !If
+                - PublishToGitHub
+                - Sid: GitHubAppKey
+                  Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref GitHubAppKeyStore
+                - !Ref AWS::NoValue
+{%- endif %}
+
+  # Runtime and memory names allow only letters, digits and underscores, with a
+  # 48 character limit, so hyphens in the component and branch slugs become
+  # underscores. A name change replaces the resource.
+  AgentRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: !Join ['_', !Split ['-', !Sub '${Component}_${CodeBranch}']]
+      RoleArn: !GetAtt AgentExecutionRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: PUBLIC
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Sub '${ContainerRepo}/${ContainerOrg}/${ContainerImage}:${ContainerTag}'
+      # Sessions end after 5 idle minutes and live for at most 30, which keeps
+      # idle compute low. Raise both for agents that run long tasks.
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 1800
+      EnvironmentVariables:
+        MODEL_ID: !Ref ModelId
+        ANTHROPIC_API_KEY_SECRET_ARN: !Ref AnthropicApiKeyStore
+        REASONING_EFFORT: !Ref ReasoningEffort
+        MAX_PROMPT_CHARS: !Ref MaxPromptChars
+        LOG_LEVEL: !Ref LogLevel
+        MEMORY_ID: !GetAtt AgentMemory.MemoryId
+{%- if values.enable_github %}
+        GITHUB_ORG: !Ref GitHubOrg
+        # Both are absent where publishing is off, and the agent then offers none.
+        GITHUB_APP_CLIENT_ID: !If [PublishToGitHub, !Ref GitHubAppClientId, !Ref AWS::NoValue]
+        GITHUB_APP_KEY_SECRET_ARN: !If [PublishToGitHub, !Ref GitHubAppKeyStore, !Ref AWS::NoValue]
+{%- endif %}
+
+  # Short-term conversation memory: the events of each session are kept for
+  # MemoryEventExpiryDays. The agent keeps two kinds of event in it: its state,
+  # which holds the session record, and the conversation as the Claude Agent
+  # SDK holds it (see src/agent/memory.py). No long-term strategies are
+  # configured.
+  AgentMemory:
+    Type: AWS::BedrockAgentCore::Memory
+    Properties:
+      Name: !Join ['_', !Split ['-', !Sub '${Component}_${CodeBranch}']]
+      Description: 'Conversation memory for ${{ values.component_name }}'
+      EventExpiryDuration: !Ref MemoryEventExpiryDays
+
+  # The agent's Anthropic API key, readable only by the agent. Its value is
+  # whatever the last deployment was given: to replace it, change the GitHub
+  # secret and deploy again.
+  AnthropicApiKeyStore:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: "The agent's Anthropic API key. Set by deployment from the GitHub secret ANTHROPIC_API_KEY."
+      SecretString: !Ref AnthropicApiKey
+{%- if values.enable_github %}
+
+  # The key of the agent's GitHub App, readable only by the agent. Its value is
+  # whatever the last deployment was given: to replace it, change the GitHub
+  # secret and deploy again.
+  GitHubAppKeyStore:
+    Type: AWS::SecretsManager::Secret
+    Condition: PublishToGitHub
+    Properties:
+      Description: "Private key of the agent's GitHub App. Set by deployment from the GitHub secret X_GITHUB_APP_PRIVATE_KEY_B64."
+      SecretString: !Ref GitHubAppPrivateKey
+{%- endif %}
+{%- if values.enable_slack_app %}
+
+
+  # --- The Slack receiving service -------------------------------------------
+  # See docs/handbook/09-slack-messaging.md. Message text waits in these queues,
+  # so both are encrypted and neither keeps a message for more than an hour.
+
+  # The Slack secrets, each readable only by the functions that need it. Their
+  # values are whatever the last deployment was given: to replace one, change
+  # the GitHub secret and deploy again.
+  SlackSigningSecretStore:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConnectSlack
+    Properties:
+      Description: "Slack signing secret for the Slack app. Set by deployment from the GitHub secret SLACK_SIGNING_SECRET."
+      SecretString: !Ref SlackSigningSecret
+
+  SlackBotTokenStore:
+    Type: AWS::SecretsManager::Secret
+    Condition: ConnectSlack
+    Properties:
+      Description: "Slack bot token for the Slack app. Set by deployment from the GitHub secret SLACK_BOT_TOKEN."
+      SecretString: !Ref SlackBotToken
+
+  # Messages the worker did not finish. The cleanup function is triggered by it.
+  SlackHeldBackQueue:
+    Type: AWS::SQS::Queue
+    Condition: ConnectSlack
+    Properties:
+      FifoQueue: true
+      MessageRetentionPeriod: 3600
+      VisibilityTimeout: 60
+      SqsManagedSseEnabled: true
+
+  # Messages waiting to be answered. One group per Slack thread keeps a thread
+  # in order. The worker is given a message once: with nowhere to record that a
+  # message was answered, running twice could post twice, so an unfinished
+  # message goes to the held-back queue instead.
+  SlackMessageQueue:
+    Type: AWS::SQS::Queue
+    Condition: ConnectSlack
+    Properties:
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      MessageRetentionPeriod: 3600
+      VisibilityTimeout: 300
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SlackHeldBackQueue.Arn
+        maxReceiveCount: 1
+
+
+  # The front door. It checks Slack's signature, answers Slack, and queues the
+  # message. It can read the signing secret and send to the work queue, and
+  # nothing else.
+  ReceiveSlackEventFunction:
+    Type: AWS::Serverless::Function
+    Condition: ConnectSlack
+    Properties:
+      CodeUri: ./src/handlers/ReceiveSlackEvent
+      Handler: function.handler
+      LoggingConfig:
+        LogGroup: !Ref ReceiveSlackEventFunctionLogGroup
+      Environment:
+        Variables:
+          SLACK_SIGNING_SECRET_ARN: !Ref SlackSigningSecretStore
+          SLACK_MESSAGE_QUEUE_URL: !Ref SlackMessageQueue
+          MEMORY_EXPIRY_DAYS: !Ref MemoryEventExpiryDays
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: SigningSecret
+              Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref SlackSigningSecretStore
+            - Sid: QueueMessages
+              Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt SlackMessageQueue.Arn
+
+  ReceiveSlackEventFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: ConnectSlack
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-ReceiveSlackEvent'
+      RetentionInDays: 30
+
+  ReceiveSlackEventFunctionInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: ConnectSlack
+    Properties:
+      FunctionName: !GetAtt ReceiveSlackEventFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/POST/slack/events'
+
+  # The worker. It asks the agent and posts the reply. It can read the bot
+  # token, take messages from the work queue and call this stack's agent, and
+  # nothing else. It cannot read the signing secret or send to either queue.
+  AnswerSlackMessageFunction:
+    Type: AWS::Serverless::Function
+    Condition: ConnectSlack
+    Properties:
+      CodeUri: ./src/handlers/AnswerSlackMessage
+      Handler: function.handler
+      # Two tries at the agent of up to 100 seconds each, and the calls to
+      # Slack. It must stay under the work queue's visibility timeout.
+      Timeout: 240
+      LoggingConfig:
+        LogGroup: !Ref AnswerSlackMessageFunctionLogGroup
+      Environment:
+        Variables:
+          SLACK_BOT_TOKEN_SECRET_ARN: !Ref SlackBotTokenStore
+          AGENT_RUNTIME_ARN: !GetAtt AgentRuntime.AgentRuntimeArn
+          MAX_PROMPT_CHARS: !Ref MaxPromptChars
+          MEMORY_EXPIRY_DAYS: !Ref MemoryEventExpiryDays
+      Events:
+        SlackMessageQueue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt SlackMessageQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+            ScalingConfig:
+              MaximumConcurrency: 5
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: BotToken
+              Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref SlackBotTokenStore
+            # The runtime and its endpoints: InvokeAgentRuntime is checked
+            # against both.
+            - Sid: AskTheAgent
+              Effect: Allow
+              Action: bedrock-agentcore:InvokeAgentRuntime
+              Resource:
+                - !GetAtt AgentRuntime.AgentRuntimeArn
+                - !Sub '${AgentRuntime.AgentRuntimeArn}/runtime-endpoint/*'
+
+  AnswerSlackMessageFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: ConnectSlack
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-AnswerSlackMessage'
+      RetentionInDays: 30
+
+  # The cleanup function. It deals with a message the worker did not finish:
+  # it posts the apology if one is owed and removes the eyes. It can read the
+  # bot token and take messages from the held-back queue. It cannot call the
+  # agent.
+  CleanUpSlackMessageFunction:
+    Type: AWS::Serverless::Function
+    Condition: ConnectSlack
+    Properties:
+      CodeUri: ./src/handlers/CleanUpSlackMessage
+      Handler: function.handler
+      # It must stay under the held-back queue's visibility timeout.
+      Timeout: 30
+      LoggingConfig:
+        LogGroup: !Ref CleanUpSlackMessageFunctionLogGroup
+      Environment:
+        Variables:
+          SLACK_BOT_TOKEN_SECRET_ARN: !Ref SlackBotTokenStore
+      Events:
+        SlackHeldBackQueue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt SlackHeldBackQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: BotToken
+              Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref SlackBotTokenStore
+
+  CleanUpSlackMessageFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: ConnectSlack
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-CleanUpSlackMessage'
+      RetentionInDays: 30
+
+  # The public address.
+  SiteCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: ConnectSlack
+    Properties:
+      DomainName: !Ref Hostname
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref Hostname
+          HostedZoneId: !Ref DnsZoneId
+
+  RestApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: ConnectSlack
+    Properties:
+      LogGroupName: !Sub "/aws/api-gateway/${AWS::StackName}"
+      RetentionInDays: 7
+
+  RestApi:
+    Type: AWS::Serverless::Api
+    Condition: ConnectSlack
+    Properties:
+      StageName: !Ref CodeBranch
+      Domain:
+        DomainName: !Ref Hostname
+        CertificateArn: !Ref SiteCertificate
+        Route53:
+          HostedZoneId: !Ref DnsZoneId
+        EndpointConfiguration: REGIONAL
+      # The access log has no request or response content in it.
+      AccessLogSetting:
+        DestinationArn: !GetAtt RestApiLogGroup.Arn
+        Format: '$context.extendedRequestId $context.identity.sourceIp $context.identity.caller $context.identity.user [$context.requestTime] "$context.httpMethod $context.resourcePath $context.protocol" $context.status $context.responseLength $context.requestId'
+      # Execution logging is off. It is not established that it keeps request
+      # bodies out of the log, and they hold what people wrote in Slack. The
+      # throttle caps what a flood of requests to this public address can cost.
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          LoggingLevel: "OFF"
+          MetricsEnabled: true
+          DataTraceEnabled: false
+          ThrottlingRateLimit: 5
+          ThrottlingBurstLimit: 10
+      DefinitionBody:
+        Fn::Transform:
+          Name: "AWS::Include"
+          Parameters:
+            Location: "openapi.yaml"
+{%- endif %}
+
+
+Outputs:
+  AgentRuntimeArn:
+    Description: "ARN of the agent runtime. Callers need bedrock-agentcore:InvokeAgentRuntime on it."
+    Value: !GetAtt AgentRuntime.AgentRuntimeArn
+
+  AgentRuntimeId:
+    Description: "ID of the agent runtime. Logs are in /aws/bedrock-agentcore/runtimes/<id>-DEFAULT."
+    Value: !GetAtt AgentRuntime.AgentRuntimeId
+
+  AgentMemoryId:
+    Description: "ID of the agent's AgentCore Memory"
+    Value: !GetAtt AgentMemory.MemoryId
+{%- if values.enable_slack_app %}
+
+  SlackMessageQueueUrl:
+    Condition: ConnectSlack
+    Description: "URL of the queue of Slack messages waiting to be answered"
+    Value: !Ref SlackMessageQueue
+
+  SlackHeldBackQueueUrl:
+    Condition: ConnectSlack
+    Description: "URL of the queue of Slack messages the worker did not finish"
+    Value: !Ref SlackHeldBackQueue
+
+  SlackEventsUrl:
+    Condition: ConnectSlack
+    Description: "Address Slack sends events to. It is event_request_url in apps/slack/settings.json."
+    Value: !Sub 'https://${Hostname}/slack/events'
+{%- endif %}

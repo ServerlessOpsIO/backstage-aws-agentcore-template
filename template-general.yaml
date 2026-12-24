@@ -557,11 +557,42 @@ spec:
           - ${{ parameters.system }}
           - ${{ parameters.account_id }}
 
+    # The project is put together from several folders of this repository, each
+    # copied over the last. skeletons/common is what every agent shares, whatever
+    # it is built with. skeletons/strands is what belongs to an agent built with
+    # the Strands SDK: the entry point, the model, the deployment and the
+    # handbook pages that describe them.
     - id: create-skeleton
       name: Create project skeleton
       action: fetch:template
       input:
-        url: ./skeleton
+        url: ./skeletons/common
+        values:
+          domain_name: ${{ parameters.domain | parseEntityRef | pick('name') }}
+          system_name: ${{ parameters.system | parseEntityRef | pick('name') }}
+          component_name: ${{ parameters.component_name }}
+          owner_name: ${{ parameters.owner | parseEntityRef | pick('name') }}
+          description: ${{ parameters.description }}
+          github_org: ${{ parameters.github_org }}
+          lifecycle: ${{ parameters.lifecycle }}
+          agent_name: ${{ parameters.agent_name }}
+          agent_role: ${{ parameters.agent_role }}
+          model_id: ${{ parameters.model_id }}
+          reasoning_effort: ${{ parameters.reasoning_effort }}
+          python_version: ${{ parameters.python_version }}
+          memory_expiry_days: ${{ parameters.memory_expiry_days }}
+          initialize_speckit: ${{ parameters.initialize_speckit }}
+          enable_slack_app: ${{ parameters.enable_slack_app }}
+          slack_app_name: ${{ parameters.slack_app_name }}
+          slack_hostname: ${{ parameters.slack_hostname }}
+          enable_github: ${{ parameters.enable_github }}
+
+    - id: create-harness
+      name: Add the Strands agent
+      action: fetch:template
+      input:
+        url: ./skeletons/strands
+        replace: true
         values:
           domain_name: ${{ parameters.domain | parseEntityRef | pick('name') }}
           system_name: ${{ parameters.system | parseEntityRef | pick('name') }}
@@ -598,9 +629,7 @@ spec:
 
     # Adds the Slack app (definition, program, workflow), the service that
     # connects it to the agent (Lambda functions, shared code, OpenAPI
-    # definition), their tests and their handbook pages. It also replaces the
-    # skeleton's Pipfile.lock with one that has the development packages these
-    # need.
+    # definition), their tests and their handbook pages.
     - id: create-slack-app
       if: ${{ parameters.enable_slack_app }}
       name: Add Slack front end
@@ -609,7 +638,6 @@ spec:
         url: ./slack-app
         replace: true
         copyWithoutTemplating:
-          - Pipfile.lock
           - scripts/**
           - apps/slack/manifest.schema.json
           - data/**
@@ -626,6 +654,20 @@ spec:
           slack_app_description: ${{ parameters.slack_app_description }}
           slack_workspace: ${{ parameters.slack_workspace }}
           slack_hostname: ${{ parameters.slack_hostname }}
+
+    # Replaces the skeleton's Pipfile.lock with one that also has the development
+    # packages the Slack code needs. A lock file belongs to the packages the
+    # agent is built with, so each skeleton has its own.
+    - id: create-slack-lock
+      if: ${{ parameters.enable_slack_app }}
+      name: Lock the Slack development packages
+      action: fetch:template
+      input:
+        url: ./skeletons/strands-slack
+        replace: true
+        copyWithoutTemplating:
+          - Pipfile.lock
+        values: {}
 
     # Adds GitHub access: all of the agent's GitHub code, which the agent finds
     # by name and uses when it is there. That is the tools that read public

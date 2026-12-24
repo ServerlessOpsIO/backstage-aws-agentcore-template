@@ -22,9 +22,15 @@ CI/CD, observability and common tasks. It is also in the component's **Docs** ta
 
 This repository was generated from a template. Before the first deployment succeeds, complete
 the [deployment prerequisites](docs/handbook/03-configuration.md#deployment-prerequisites):
+{%- if values.claude_credential == 'oauth_token' %}
+
+1. The `CLAUDE_CODE_OAUTH_TOKEN` secret is available to this repository: the token the agent
+   calls its model with, which uses your Claude subscription.
+{%- else %}
 
 1. The `ANTHROPIC_API_KEY` secret is available to this repository: the key the agent calls
    its model with.
+{%- endif %}
 2. CloudWatch Transaction Search is enabled in the deployment account and region (for traces).
 3. The `AWS_ECR_REPO` secret is available to this repository.
 

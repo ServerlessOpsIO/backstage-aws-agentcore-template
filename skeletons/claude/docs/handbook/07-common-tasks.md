@@ -13,7 +13,8 @@ Push the branch. The `Branches` workflow tests, builds and deploys a stack for i
 
 ## Run the agent locally
 
-Needs an Anthropic API key in `ANTHROPIC_API_KEY`. Without `MEMORY_ID` the agent keeps
+{% if values.claude_credential == 'oauth_token' %}Needs a Claude Code OAuth token in `CLAUDE_CODE_OAUTH_TOKEN`, and no `ANTHROPIC_API_KEY`,
+which the SDK's program would use first.{% else %}Needs an Anthropic API key in `ANTHROPIC_API_KEY`.{% endif %} Without `MEMORY_ID` the agent keeps
 nothing between requests, so each message begins a new conversation.
 
 ```bash
@@ -75,7 +76,7 @@ See [Guided sessions](10-guided-sessions.md#playing-a-fixed-session).
 ## Change the model
 
 Set `ModelId` in `cfn-parameters.json` and deploy. It must be the name of a Claude model on
-the Anthropic API, which starts with `claude-`. Confirm the API key's organization may use
+the Anthropic API, which starts with `claude-`. Confirm the {% if values.claude_credential == 'oauth_token' %}token's subscription{% else %}API key's organization{% endif %} may use
 the model first.
 
 The rest of the name is not checked. A mistyped value that still starts with `claude-`
@@ -84,6 +85,33 @@ deploys and then fails at the first request.
 A model of another provider, or a Claude model on Amazon Bedrock, is not a change of this
 parameter: the agent's loop is the Claude Agent SDK's, and the template grants no
 permission for a model on AWS.
+{%- if values.claude_credential == 'oauth_token' %}
+
+## Replace the token
+
+A token lasts a year and does not renew itself. When it has expired or been revoked, every
+request fails and the log shows `modelError` as `authentication_failed`.
+
+1. Create a new token, signed in to the subscription the agent should use:
+
+   ```bash
+   claude setup-token
+   ```
+
+2. Store it as the repository's secret. The command asks for the value, so the token is
+   not kept in the shell's history:
+
+   ```bash
+   gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo ${{ values.github_org }}/${{ values.component_name }}
+   ```
+
+3. Deploy: run the `Main` workflow again, or merge a change to `main`. The deployment puts
+   the new token in the stack's secret, and the agent reads it at its next request after a
+   refusal, or when a new runtime session starts.
+
+A branch stack has a secret of its own, filled when the branch is deployed. Deploy each
+branch that is still in use.
+{%- endif %}
 
 ## Change how much the model reasons
 

@@ -50,9 +50,15 @@ API; other values of `modelError` exist.
 
 | `failure` | `modelError` | `apiStatus` | Cause | Fix |
 | --- | --- | --- | --- | --- |
+{%- if values.claude_credential == 'oauth_token' %}
+| `no_oauth_token` | | | The secret holding the token could not be read, or is empty | Check the secret and the execution role's statement for it |
+| `api_error` | `authentication_failed` | 401 | The API refused the token: it has expired or was revoked | [Replace the token](07-common-tasks.md#replace-the-token) |
+| `api_error` | `rate_limit` | 429 | The subscription's limit was reached, after the SDK's own retries | Wait for the limit to reset |
+{%- else %}
 | `no_api_key` | | | The secret holding the API key could not be read, or is empty | Check the secret and the execution role's statement for it |
 | `api_error` | `authentication_failed` | 401 | The API refused the key | Replace the `ANTHROPIC_API_KEY` secret and deploy |
 | `api_error` | `rate_limit` | 429 | The organization's rate limit was reached, after the SDK's own retries | Wait, or raise the limit |
+{%- endif %}
 | `api_error` | `server_error` | 5xx | The API was overloaded or failed, after the SDK's own retries | Try again later |
 | `api_error` | `unknown` | 400 | The API called the request invalid | Check `ModelId` and `ReasoningEffort` |
 | `max_turns` | | | The model kept calling tools past the limit in `main.py` | Read the conversation: the model is going round in circles |

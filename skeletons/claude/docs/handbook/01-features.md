@@ -13,7 +13,8 @@
   session is about. The project starts with none: until one is added, the persona is the
   agent's whole prompt.
 - A Claude model on the Anthropic API, chosen by the `ModelId` deployment parameter. It is
-  set to `${{ values.model_id }}` in `cfn-parameters.json`. The agent calls the API with a key
+  set to `${{ values.model_id }}` in `cfn-parameters.json`. The agent calls the API with a {% if values.claude_credential == 'oauth_token' %}Claude
+  Code OAuth token, which uses one person's Claude subscription in place of an API key. It is{% else %}key{% endif %}
   kept in AWS Secrets Manager. Requests leave AWS for Anthropic.
 - A reasoning effort setting, `ReasoningEffort`, for how much the model reasons before it
   answers. It is set to `${{ values.reasoning_effort }}`; `default` leaves the choice to the model.

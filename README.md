@@ -9,7 +9,7 @@ They differ in what the agent is built with and where its model is:
 
 | Template | Harness | Model access |
 | --- | --- | --- |
-| `template-general.yaml` | [Strands Agents SDK](https://strandsagents.com/) (Python) | Amazon Bedrock |
+| `template-bedrock.yaml` | [Strands Agents SDK](https://strandsagents.com/) (Python) | Amazon Bedrock |
 | `template-claude.yaml` | [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-python) (Python) | A Claude model on the Anthropic API, called with a key |
 
 Everything else is the same in both: the session engine, skills, conversation memory, the
@@ -64,7 +64,7 @@ persona, and any skills, each written as Markdown and one YAML file.
 
 ## Repository layout
 
-- `template-general.yaml`: the Backstage scaffolder template for a Strands agent
+- `template-bedrock.yaml`: the Backstage scaffolder template for a Strands agent
 - `template-claude.yaml`: the Backstage scaffolder template for a Claude Agent SDK agent. The
   two forms are the same except for the model, the reasoning effort and the folders they copy.
   A change to one usually belongs in both

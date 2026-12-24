@@ -119,7 +119,7 @@ OWN_TOOLS = {}
 #
 # A module may name other parts it takes the place of, as REPLACES: those are
 # then not used, though they are in the project.
-OPTIONAL_PARTS = ("repositories", "publishing")
+OPTIONAL_PARTS = ("repositories", "workspace", "publishing")
 SDK_TOOL_REFUSED = "That tool cannot be used here."
 
 
@@ -442,7 +442,9 @@ async def _answer(state, store, payload, prompt, log, now):
         try:
             for extension in extensions:
                 if name in getattr(extension, "sdk_tools", ()):
-                    refusal = extension.permits(name, hook_input.get("tool_input") or {})
+                    # On a thread: a part may have to fetch what the call is about.
+                    refusal = await asyncio.to_thread(
+                        extension.permits, name, hook_input.get("tool_input") or {})
                     break
         except Exception as error:  # Its text may hold what the tool was given.
             logger.error("Deciding on %s failed: %s", name, type(error).__name__)

@@ -67,6 +67,11 @@ MEMORY_ID = os.environ.get("MEMORY_ID")
 # key is given as ANTHROPIC_API_KEY instead, as when the agent runs on your own
 # machine.
 API_KEY_SECRET = os.environ.get("ANTHROPIC_API_KEY_SECRET_ARN")
+# The Secrets Manager secret that holds a Claude Code OAuth token, for an agent
+# that uses a Claude subscription in place of an API key. Where it is set the
+# agent uses the token and no API key. Unset where the token is given as
+# CLAUDE_CODE_OAUTH_TOKEN instead, as when the agent runs on your own machine.
+OAUTH_TOKEN_SECRET = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN_SECRET_ARN")
 # The GitHub organisation the agent may work in, where the project has GitHub
 # access. Empty where it has none.
 GITHUB_ORG = os.environ.get("GITHUB_ORG") or ""
@@ -136,7 +141,7 @@ if not logger.handlers:
 
 app = BedrockAgentCoreApp()
 
-_api_key = None
+_credential = None
 _secrets = None
 
 
@@ -156,34 +161,37 @@ class ModelFailed(Exception):
             self.log["apiStatus"] = api_status
 
 
-def api_key():
-    """Return the Anthropic API key from Secrets Manager, read on first use, or None.
+def model_credential():
+    """Return what the agent calls the model with, as the SDK's name for it and its value.
 
-    None means no secret is named: the environment then holds ANTHROPIC_API_KEY
-    itself, and the SDK uses it as it is.
+    It is a Claude Code OAuth token where a secret is named for one, and an
+    Anthropic API key otherwise. It is read from Secrets Manager on first use.
+    (None, None) means no secret is named: the environment then holds the
+    credential itself, and the SDK uses it as it is.
     """
-    global _api_key, _secrets
-    if not API_KEY_SECRET:
-        return None
-    if _api_key is None:
+    global _credential, _secrets
+    secret = OAUTH_TOKEN_SECRET or API_KEY_SECRET
+    if not secret:
+        return None, None
+    if _credential is None:
         held = None
         try:
             if _secrets is None:
                 import boto3
                 _secrets = boto3.client("secretsmanager")
-            held = _secrets.get_secret_value(SecretId=API_KEY_SECRET)["SecretString"].strip()
+            held = _secrets.get_secret_value(SecretId=secret)["SecretString"].strip()
         except Exception:
             pass  # Its text may name the secret; none of it is kept.
         if not held:
-            raise ModelFailed("no_api_key")
-        _api_key = held
-    return _api_key
+            raise ModelFailed("no_oauth_token" if OAUTH_TOKEN_SECRET else "no_api_key")
+        _credential = held
+    return ("CLAUDE_CODE_OAUTH_TOKEN" if OAUTH_TOKEN_SECRET else "ANTHROPIC_API_KEY"), _credential
 
 
-def forget_api_key():
-    """Read the key again at the next request: the one held was refused, so it may have changed."""
-    global _api_key
-    _api_key = None
+def forget_credential():
+    """Read the credential again at the next request: the one held was refused, so it may have changed."""
+    global _credential
+    _credential = None
 
 
 def sdk_environment():
@@ -192,9 +200,13 @@ def sdk_environment():
         # The program calls the model and nothing else: no update check, no usage reports.
         "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     }
-    key = api_key()
-    if key:
-        environment["ANTHROPIC_API_KEY"] = key
+    name, value = model_credential()
+    if name:
+        environment[name] = value
+    if name == "CLAUDE_CODE_OAUTH_TOKEN":
+        # The program uses an API key before a token when it has both. An empty
+        # key counts as none, so one in the agent's own environment is not used.
+        environment["ANTHROPIC_API_KEY"] = ""
     return environment
 
 
@@ -317,7 +329,7 @@ async def _say(client, text, exchange):
         elif isinstance(message, ResultMessage):
             result = message
     if model_error == "authentication_failed":
-        forget_api_key()
+        forget_credential()
     if result is None:
         raise ModelFailed("no_result", model_error)
     if result.is_error or model_error:

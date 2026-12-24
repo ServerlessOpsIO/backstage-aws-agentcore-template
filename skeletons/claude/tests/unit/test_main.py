@@ -471,7 +471,7 @@ def test_the_api_key_is_read_from_the_secret_once_and_given_to_the_sdk(model, co
     secrets = FakeSecrets(" key-from-the-secret\n")
     monkeypatch.setattr(main, "API_KEY_SECRET", "arn:of:the:secret")
     monkeypatch.setattr(main, "_secrets", secrets)
-    monkeypatch.setattr(main, "_api_key", None)
+    monkeypatch.setattr(main, "_credential", None)
     for _ in range(2):
         say(model, "Hello.")
         assert invoke({"prompt": "hi"}, context)["kind"] == "answer"
@@ -489,7 +489,7 @@ def test_without_a_secret_the_key_in_the_environment_is_used(model, context):
 def test_a_key_that_cannot_be_read_is_a_failure_that_names_nothing(model, context, records, monkeypatch):
     monkeypatch.setattr(main, "API_KEY_SECRET", "arn:of:the:secret")
     monkeypatch.setattr(main, "_secrets", FakeSecrets(RuntimeError("no access to arn:of:the:secret")))
-    monkeypatch.setattr(main, "_api_key", None)
+    monkeypatch.setattr(main, "_credential", None)
 
     response = invoke({"prompt": "hi"}, context)
 
@@ -502,7 +502,7 @@ def test_a_key_the_api_refuses_is_read_again_at_the_next_request(model, context,
     secrets = FakeSecrets("an-old-key")
     monkeypatch.setattr(main, "API_KEY_SECRET", "arn:of:the:secret")
     monkeypatch.setattr(main, "_secrets", secrets)
-    monkeypatch.setattr(main, "_api_key", None)
+    monkeypatch.setattr(main, "_credential", None)
     say(model, Failure("invalid x-api-key", status=401, kind="authentication_error"))
     assert invoke({"prompt": "hi"}, context).status_code == 500
     assert records.json[-1]["modelError"] == "authentication_failed"
@@ -511,6 +511,61 @@ def test_a_key_the_api_refuses_is_read_again_at_the_next_request(model, context,
     say(model, "Hello.")
     assert invoke({"prompt": "hi"}, context)["kind"] == "answer"
     assert model.keys == ["an-old-key", "a-new-key"]
+
+
+def test_a_token_is_read_from_its_secret_once_and_used_in_place_of_a_key(model, context, monkeypatch):
+    # The tests' environment holds an API key, which the SDK's program would use first.
+    secrets = FakeSecrets(" token-from-the-secret\n")
+    monkeypatch.setattr(main, "OAUTH_TOKEN_SECRET", "arn:of:the:token")
+    monkeypatch.setattr(main, "_secrets", secrets)
+    monkeypatch.setattr(main, "_credential", None)
+    for _ in range(2):
+        say(model, "Hello.")
+        assert invoke({"prompt": "hi"}, context)["kind"] == "answer"
+
+    assert model.tokens == ["token-from-the-secret"] * 2
+    assert model.keys == [None] * 2
+    assert secrets.asked == ["arn:of:the:token"]
+
+
+def test_a_token_is_used_where_secrets_are_named_for_both(model, context, monkeypatch):
+    monkeypatch.setattr(main, "API_KEY_SECRET", "arn:of:the:key")
+    monkeypatch.setattr(main, "OAUTH_TOKEN_SECRET", "arn:of:the:token")
+    monkeypatch.setattr(main, "_secrets", FakeSecrets("the-token"))
+    monkeypatch.setattr(main, "_credential", None)
+    say(model, "Hello.")
+    invoke({"prompt": "hi"}, context)
+    assert model.tokens == ["the-token"] and model.keys == [None]
+
+
+def test_a_token_that_cannot_be_read_is_a_failure_that_names_nothing(model, context, records, monkeypatch):
+    monkeypatch.setattr(main, "OAUTH_TOKEN_SECRET", "arn:of:the:token")
+    monkeypatch.setattr(main, "_secrets", FakeSecrets(RuntimeError("no access to arn:of:the:token")))
+    monkeypatch.setattr(main, "_credential", None)
+
+    response = invoke({"prompt": "hi"}, context)
+
+    assert response.status_code == 500 and model.calls == []
+    assert records.json[-1]["failure"] == "no_oauth_token"
+    assert "arn:of:the:token" not in "\n".join(records.lines)
+
+
+def test_a_token_the_api_refuses_is_read_again_at_the_next_request(model, context, records, monkeypatch):
+    secrets = FakeSecrets("an-old-token")
+    monkeypatch.setattr(main, "OAUTH_TOKEN_SECRET", "arn:of:the:token")
+    monkeypatch.setattr(main, "_secrets", secrets)
+    monkeypatch.setattr(main, "_credential", None)
+    # The SDK's program tries a call once more when a token is refused, as it
+    # does not with a key.
+    refused = Failure("OAuth token has expired", status=401, kind="authentication_error")
+    say(model, refused, refused)
+    assert invoke({"prompt": "hi"}, context).status_code == 500
+    assert records.json[-1]["modelError"] == "authentication_failed"
+
+    secrets.value = "a-new-token"
+    say(model, "Hello.")
+    assert invoke({"prompt": "hi"}, context)["kind"] == "answer"
+    assert model.tokens == ["an-old-token", "an-old-token", "a-new-token"]
 
 
 # --- staying quiet --------------------------------------------------------------
